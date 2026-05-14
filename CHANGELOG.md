@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
+
+## [0.0.3] — 2026-05-14
+
+### Changed
+- 
+
+## [0.0.2] — 2026-05-14
+
+### Changed
+- Added versioning mechanism: `VERSION` file, `--version` flag, `install.sh` auto-increments patch version
+- Changelog entry prepended automatically on each install
+
+## [0.0.1] — 2026-05-14
+
+### Added
+- YAML source files (posts and pages) with Markdown content field
+- Full and incremental builds with SHA-256 change tracking
+- HTML rendering via `html/template` (XSS-safe)
+- Markdown support via goldmark
+- Terminal CSS dark theme embedded in binary
+- `build` subcommand with `--output` and `--incremental` flags
+- `init` subcommand to scaffold a new site
+- `--version` flag
+- `install.sh` for single-step build and install to `~/.local/bin`

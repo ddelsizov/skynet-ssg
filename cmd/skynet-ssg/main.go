@@ -14,6 +14,9 @@ import (
 	"codeberg.org/ddelsizov/skynet-ssg/internal/watcher"
 )
 
+// version is set at build time via -ldflags "-X main.version=x.y.z"
+var version = "dev"
+
 func main() {
 	if err := rootCmd().Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -23,8 +26,9 @@ func main() {
 
 func rootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:   "skynet-ssg",
-		Short: "A Jekyll-like static site generator",
+		Use:     "skynet-ssg",
+		Short:   "A Jekyll-like static site generator",
+		Version: version,
 	}
 	root.AddCommand(buildCmd())
 	root.AddCommand(initCmd())
