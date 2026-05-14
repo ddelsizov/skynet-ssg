@@ -91,7 +91,9 @@ func buildCmd() *cobra.Command {
 }
 
 func initCmd() *cobra.Command {
-	return &cobra.Command{
+	var siteName string
+
+	cmd := &cobra.Command{
 		Use:   "init [dir]",
 		Short: "Scaffold a new skynet-ssg site",
 		Args:  cobra.MaximumNArgs(1),
@@ -108,7 +110,7 @@ func initCmd() *cobra.Command {
 			}
 
 			files := map[string]string{
-				dir + "/site.yaml":             "title: \"My Site\"\nbase_url: \"http://localhost\"\nauthor: \"\"\n",
+				dir + "/site.yaml":               fmt.Sprintf("title: %q\nbase_url: \"http://localhost\"\nauthor: \"\"\n", siteName),
 				dir + "/_posts/hello-world.yaml": "---\ntitle: \"Hello World\"\ndate: 2024-01-01\nlayout: post\ntags: [intro]\ncontent: |\n  Welcome to your new **skynet-ssg** site.\n",
 			}
 			for path, content := range files {
@@ -121,4 +123,7 @@ func initCmd() *cobra.Command {
 			return nil
 		},
 	}
+
+	cmd.Flags().StringVarP(&siteName, "name", "n", "My Site", "site title written to site.yaml")
+	return cmd
 }
