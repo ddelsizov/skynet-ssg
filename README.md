@@ -1,0 +1,174 @@
+# skynet-ssg
+
+A Jekyll-inspired static site generator written in Go. Write posts and pages in YAML, get a clean HTML website.
+
+## Features
+
+- YAML source files with Markdown content
+- Full and incremental builds (SHA-256 change tracking)
+- Terminal CSS dark theme (embedded — no external dependencies at runtime)
+- `build` and `init` CLI commands
+- XSS-safe HTML rendering via Go's `html/template`
+
+## Requirements
+
+- Go 1.21+
+
+## Installation
+
+```sh
+git clone https://codeberg.org/ddelsizov/skynet-ssg
+cd skynet-ssg
+go build -o skynet-ssg ./cmd/skynet-ssg/
+```
+
+Or install directly:
+
+```sh
+go install codeberg.org/ddelsizov/skynet-ssg/cmd/skynet-ssg@latest
+```
+
+## Quick Start
+
+Scaffold a new site and build it:
+
+```sh
+skynet-ssg init my-site
+skynet-ssg build --output my-site/_site my-site
+```
+
+Then open `my-site/_site/index.html` in a browser (or serve it):
+
+```sh
+cd my-site/_site && python3 -m http.server 8080
+```
+
+## Writing Content
+
+Posts and pages are YAML files. All fields are top-level keys.
+
+### Post (`layout: post`)
+
+```yaml
+---
+title: "Hello World"
+date: 2024-01-15
+layout: post
+tags: [intro, go]
+content: |
+  This is my **first** post.
+
+  It supports *Markdown* in the content field.
+```
+
+Save to `_posts/hello-world.yaml`. Output: `_site/posts/hello-world/index.html`
+
+### Page (`layout: page`)
+
+```yaml
+---
+title: "About"
+date: 2024-01-01
+layout: page
+content: |
+  This site is built with **skynet-ssg**.
+```
+
+Save to `pages/about.yaml`. Output: `_site/pages/about/index.html`
+
+### Site Configuration
+
+Create `site.yaml` in your source directory:
+
+```yaml
+title: "My Site"
+base_url: "https://example.com"
+author: "Your Name"
+```
+
+### Draft Posts
+
+Set `draft: true` to exclude a post from the index:
+
+```yaml
+---
+title: "Work in Progress"
+date: 2024-02-01
+layout: post
+draft: true
+content: |
+  Not ready yet.
+```
+
+## Source Directory Layout
+
+```
+my-site/
+├── site.yaml          # site configuration
+├── _posts/            # blog posts (layout: post)
+│   └── hello-world.yaml
+└── pages/             # static pages (layout: page)
+    └── about.yaml
+```
+
+## CLI Reference
+
+### `build`
+
+```
+skynet-ssg build [source-dir] [flags]
+
+Flags:
+  -o, --output string   output directory (default "_site")
+  -i, --incremental     only rebuild changed files
+```
+
+**Full build:**
+```sh
+skynet-ssg build ./my-site --output ./my-site/_site
+```
+
+**Incremental build** (skips files whose content has not changed):
+```sh
+skynet-ssg build --incremental ./my-site --output ./my-site/_site
+```
+
+### `init`
+
+Scaffolds a new site with a sample post and `site.yaml`:
+
+```sh
+skynet-ssg init [dir]
+```
+
+## Output Structure
+
+```
+_site/
+├── index.html                      # homepage — all posts, sorted by date
+├── assets/
+│   └── default.css                 # Terminal CSS dark theme
+├── posts/
+│   └── hello-world/
+│       └── index.html
+└── pages/
+    └── about/
+        └── index.html
+```
+
+## Development
+
+```sh
+# Run tests
+go test ./...
+
+# Run tests with race detector
+go test -race ./...
+
+# End-to-end smoke test
+bash scripts/smoke_test.sh
+```
+
+## License
+
+MIT
