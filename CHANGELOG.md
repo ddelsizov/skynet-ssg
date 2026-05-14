@@ -5,12 +5,19 @@ All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 ## [0.0.7] — 2026-05-14
 
 ### Changed
-- Add --name flag to init; scaffold about page; idempotent init (safe to re-run); emoji shortcode support via goldmark-emoji; .htaccess with error page directives and .ssg-state.json access denied; logo nowrap and overflow fix
+- Add `--name`/`-n` flag to `init` command for setting site title at scaffold time
+- Scaffold `pages/about.yaml` as part of `init`; make `init` idempotent (safe to re-run on existing sites)
+- Emoji shortcode support via goldmark-emoji (`:rocket:` → 🚀, no JS)
+- Generate `.htaccess` with `ErrorDocument` directives for 403/404/500 and deny access to `.ssg-state.json`
+- Fix site logo clipping: `overflow: visible` and `flex-shrink: 0` on `.terminal-nav .logo`
 
 ## [0.0.6] — 2026-05-14
 
 ### Changed
-- Error pages (404/500/403) on every build; index shows posts only; dynamic post dates with stable build-time stamps; docs updated
+- Generate 404/500/403 error pages on every build using the error layout template
+- Index now lists posts only (`layout: post`); pages are nav-accessible only
+- Dynamic post dates: omit `date` field and the build timestamp is assigned and kept stable across rebuilds
+- README updated with new features
 
 ## [0.0.5] — 2026-05-14
 
