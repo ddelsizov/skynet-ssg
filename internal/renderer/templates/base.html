@@ -6,15 +6,23 @@
     <title>{{if .Page.Title}}{{.Page.Title}} — {{end}}{{.Site.Title}}</title>
     <link rel="stylesheet" href="/assets/default.css">
 </head>
-<body>
-    <header>
-        <nav><a href="/">{{.Site.Title}}</a></nav>
-    </header>
-    <main>
-        {{block "content" .}}{{end}}
-    </main>
-    <footer>
-        <p>Built with skynet-ssg</p>
-    </footer>
+<body class="terminal">
+    <div class="container">
+        <header class="site-header terminal-nav">
+            <div class="logo"><a href="/">{{.Site.Title}}</a></div>
+            <nav class="terminal-menu">
+                <ul>
+                    <li><a href="/">home</a></li>
+                    <li><a href="/pages/about/">about</a></li>
+                </ul>
+            </nav>
+        </header>
+        <main>
+            {{block "content" .}}{{end}}
+        </main>
+        <footer class="site-footer">
+            <p>Built with <a href="https://codeberg.org/ddelsizov/skynet-ssg">skynet-ssg</a></p>
+        </footer>
+    </div>
 </body>
 </html>
