@@ -58,7 +58,7 @@ func NewHTMLRenderer() (*HTMLRenderer, error) {
 	}
 
 	layouts := make(map[string]*template.Template)
-	for _, layout := range []string{"post", "page", "index"} {
+	for _, layout := range []string{"post", "page", "index", "error"} {
 		// Clone the base so each layout gets its own isolated template set.
 		clone, err := base.Clone()
 		if err != nil {
@@ -133,6 +133,28 @@ func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig) 
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
 		return nil, fmt.Errorf("renderer: execute index template: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// RenderError renders an HTTP error page for the given status code.
+// title and message are internal constants, not user-supplied content.
+func (r *HTMLRenderer) RenderError(code int, title, message string, cfg *config.SiteConfig) ([]byte, error) {
+	tmpl, ok := r.layouts["error"]
+	if !ok {
+		return nil, fmt.Errorf("renderer: error layout not found")
+	}
+	// message is a hardcoded internal string — safe to wrap as template.HTML.
+	data := TemplateData{
+		Site: cfg,
+		Page: &pageView{
+			Page:        &model.Page{FrontMatter: model.FrontMatter{Title: title}},
+			ContentHTML: template.HTML("<p>" + message + "</p>"), //nolint:gosec
+		},
+	}
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
+		return nil, fmt.Errorf("renderer: execute error template %d: %w", code, err)
 	}
 	return buf.Bytes(), nil
 }

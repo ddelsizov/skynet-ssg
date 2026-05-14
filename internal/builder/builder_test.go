@@ -49,6 +49,9 @@ func TestSiteBuilder_FullBuild(t *testing.T) {
 		"index.html",
 		"assets/default.css",
 		".ssg-state.json",
+		"404.html",
+		"500.html",
+		"403.html",
 	}
 	for _, f := range want {
 		if _, err := os.Stat(filepath.Join(outDir, f)); os.IsNotExist(err) {

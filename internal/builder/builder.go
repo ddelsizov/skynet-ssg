@@ -134,6 +134,25 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		return fmt.Errorf("builder: write theme: %w", err)
 	}
 
+	for _, ep := range []struct {
+		code    int
+		file    string
+		title   string
+		message string
+	}{
+		{404, "404.html", "404 — Not Found", "The page you requested could not be found."},
+		{500, "500.html", "500 — Server Error", "Something went wrong. Please try again later."},
+		{403, "403.html", "403 — Forbidden", "You do not have permission to access this page."},
+	} {
+		errHTML, err := b.renderer.RenderError(ep.code, ep.title, ep.message, opts.Config)
+		if err != nil {
+			return fmt.Errorf("builder: render %s: %w", ep.file, err)
+		}
+		if err := os.WriteFile(filepath.Join(opts.OutputDir, ep.file), errHTML, 0644); err != nil {
+			return fmt.Errorf("builder: write %s: %w", ep.file, err)
+		}
+	}
+
 	if b.tracker != nil {
 		if err := b.tracker.Flush(); err != nil {
 			return fmt.Errorf("builder: flush tracker: %w", err)
