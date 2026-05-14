@@ -9,6 +9,8 @@ A Jekyll-inspired static site generator written in Go. Write posts and pages in 
 - Terminal CSS dark theme (embedded — no external dependencies at runtime)
 - `build` and `init` CLI commands
 - XSS-safe HTML rendering via Go's `html/template`
+- Default error pages (404, 500, 403) generated on every build
+- Optional post dates — omit `date` and the build timestamp is assigned automatically and kept stable across rebuilds
 
 ## Requirements
 
@@ -70,6 +72,8 @@ content: |
 ```
 
 Save to `_posts/hello-world.yaml`. Output: `_site/posts/hello-world/index.html`
+
+> **Optional date:** The `date` field may be omitted. On the first build, skynet-ssg assigns the current build timestamp and persists it in `.ssg-state.json`. Subsequent builds reuse that stored date, so the post date never drifts.
 
 ### Page (`layout: page`)
 
@@ -153,7 +157,8 @@ skynet-ssg init [dir]
 
 ```
 _site/
-├── index.html                      # homepage — all posts, sorted by date
+├── index.html                      # homepage — posts only, sorted by date
+├── 404.html                        # error pages (also 403.html, 500.html)
 ├── assets/
 │   └── default.css                 # Terminal CSS dark theme
 ├── posts/
