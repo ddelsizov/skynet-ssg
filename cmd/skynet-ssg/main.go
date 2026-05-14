@@ -115,6 +115,9 @@ func initCmd() *cobra.Command {
 				dir + "/pages/about.yaml":        "---\ntitle: \"About\"\nlayout: page\ncontent: |\n  This site is built with [skynet-ssg](https://codeberg.org/ddelsizov/skynet-ssg).\n",
 			}
 			for path, content := range files {
+				if _, err := os.Stat(path); err == nil {
+					continue // already exists — do not overwrite
+				}
 				if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 					return fmt.Errorf("init: write %s: %w", path, err)
 				}
