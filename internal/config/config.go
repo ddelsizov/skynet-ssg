@@ -1,3 +1,4 @@
+// Package config loads and exposes the site-level configuration from site.yaml.
 package config
 
 import (
