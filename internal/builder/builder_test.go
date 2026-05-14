@@ -98,6 +98,49 @@ func TestSiteBuilder_IncrementalBuild_NoOp(t *testing.T) {
 	}
 }
 
+func TestSiteBuilder_DynamicDate_StableAcrossBuilds(t *testing.T) {
+	// A post without a date field should get a build-time stamp on first build,
+	// and that same stamp should survive a second build.
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	post := "title: Undated Post\nlayout: post\ncontent: |\n  No date in front matter.\n"
+	if err := os.WriteFile(filepath.Join(srcDir, "_posts", "undated.yaml"), []byte(post), 0644); err != nil {
+		if mkErr := os.MkdirAll(filepath.Join(srcDir, "_posts"), 0755); mkErr != nil {
+			t.Fatal(mkErr)
+		}
+		if err := os.WriteFile(filepath.Join(srcDir, "_posts", "undated.yaml"), []byte(post), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := &config.SiteConfig{Title: "Test"}
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
+
+	b1 := newTestBuilder(t, outDir)
+	if err := b1.Build(context.Background(), opts); err != nil {
+		t.Fatalf("first build: %v", err)
+	}
+	index1, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index after first build: %v", err)
+	}
+
+	// Second build — date must be identical.
+	b2 := newTestBuilder(t, outDir)
+	if err := b2.Build(context.Background(), opts); err != nil {
+		t.Fatalf("second build: %v", err)
+	}
+	index2, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index after second build: %v", err)
+	}
+
+	if string(index1) != string(index2) {
+		t.Error("dynamic date changed between builds — should be stable after first assignment")
+	}
+}
+
 func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	outDir := t.TempDir()
 	b := newTestBuilder(t, outDir)

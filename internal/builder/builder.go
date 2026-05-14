@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
@@ -77,6 +78,9 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 				if err != nil {
 					return fmt.Errorf("builder: parse %s: %w", path, err)
 				}
+				if err := b.fillDate(page, path); err != nil {
+					return err
+				}
 				if !page.Draft && page.Layout == "post" {
 					pages = append(pages, page)
 				}
@@ -87,6 +91,9 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		page, err := b.parser.Parse(path)
 		if err != nil {
 			return fmt.Errorf("builder: parse %s: %w", path, err)
+		}
+		if err := b.fillDate(page, path); err != nil {
+			return err
 		}
 
 		html, err := b.renderer.Render(page, opts.Config)
@@ -159,5 +166,25 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
+	return nil
+}
+
+// fillDate assigns a stable date to pages that omit the date field.
+// If the tracker has a recorded first-seen time for the file it is used,
+// otherwise the current build time is used (not persisted, so it varies per build
+// when no tracker is available — the tracker is always present in normal use).
+func (b *SiteBuilder) fillDate(page *model.Page, path string) error {
+	if !page.Date.IsZero() {
+		return nil
+	}
+	if b.tracker != nil {
+		t, err := b.tracker.FirstSeen(path)
+		if err != nil {
+			return fmt.Errorf("builder: first-seen %s: %w", path, err)
+		}
+		page.Date = t
+		return nil
+	}
+	page.Date = time.Now().UTC().Truncate(time.Second)
 	return nil
 }
