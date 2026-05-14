@@ -1,0 +1,9 @@
+---
+title: "Hello World"
+date: 2024-01-15
+layout: post
+tags: [intro, welcome]
+content: |
+  This is my **first** post.
+
+  Welcome to *skynet-ssg*.
