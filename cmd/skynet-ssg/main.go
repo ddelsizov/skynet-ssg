@@ -30,6 +30,7 @@ func rootCmd() *cobra.Command {
 		Short:   "A Jekyll-like static site generator",
 		Version: version,
 	}
+	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(buildCmd())
 	root.AddCommand(initCmd())
 	return root

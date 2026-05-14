@@ -127,6 +127,18 @@ my-site/
 
 ## CLI Reference
 
+```
+skynet-ssg [command]
+
+Available Commands:
+  build   Build the static site
+  init    Scaffold a new skynet-ssg site
+
+Flags:
+  -h, --help      help for skynet-ssg
+  -v, --version   version for skynet-ssg
+```
+
 ### `build`
 
 ```
@@ -147,13 +159,38 @@ skynet-ssg build ./my-site --output ./my-site/_site
 skynet-ssg build --incremental ./my-site --output ./my-site/_site
 ```
 
+Every build also writes:
+- `index.html` — posts listed by date
+- `404.html`, `500.html`, `403.html` — error pages
+- `.htaccess` — Apache `ErrorDocument` directives + `.ssg-state.json` access denied
+- `assets/default.css` — Terminal CSS dark theme
+
 ### `init`
 
-Scaffolds a new site with a sample post and `site.yaml`:
+Scaffolds a new site. Safe to re-run on an existing site — only creates files that do not already exist.
+
+```
+skynet-ssg init [dir] [flags]
+
+Flags:
+  -n, --name string   site title written to site.yaml (default "My Site")
+```
 
 ```sh
-skynet-ssg init [dir]
+# New site in a directory
+skynet-ssg init my-site --name "My Blog"
+
+# Scaffold in the current directory
+skynet-ssg init --name "My Blog"
+
+# Re-run on existing site to add any missing scaffold files
+skynet-ssg init ./my-site
 ```
+
+Scaffold creates:
+- `site.yaml` — site configuration
+- `_posts/hello-world.yaml` — sample post
+- `pages/about.yaml` — sample about page
 
 ## Output Structure
 
