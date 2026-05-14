@@ -13,6 +13,7 @@ Vibecoded with ☮️ & ♥️
 - XSS-safe HTML rendering via Go's `html/template`
 - Default error pages (404, 500, 403) generated on every build
 - Optional post dates — omit `date` and the build timestamp is assigned automatically and kept stable across rebuilds
+- Emoji shortcode support (`:rocket:` → 🚀) via goldmark-emoji — no JavaScript
 
 ## Requirements
 
