@@ -10,17 +10,21 @@ import (
 	"time"
 )
 
-// FileRecord stores the hash and mtime of a built source file.
+// FileRecord stores the hash, mtime, and first-seen timestamp of a built source file.
 type FileRecord struct {
-	Path    string    `json:"path"`
-	ModTime time.Time `json:"mod_time"`
-	Hash    [32]byte  `json:"hash"`
+	Path      string    `json:"path"`
+	ModTime   time.Time `json:"mod_time"`
+	Hash      [32]byte  `json:"hash"`
+	FirstSeen time.Time `json:"first_seen,omitempty"`
 }
 
 // ChangeTracker tracks which source files have changed since last build.
 type ChangeTracker interface {
 	HasChanged(path string) (bool, error)
 	RecordBuilt(path string) error
+	// FirstSeen returns the timestamp when path was first recorded.
+	// If path has never been seen before, it records time.Now() and returns it.
+	FirstSeen(path string) (time.Time, error)
 	Flush() error
 }
 
@@ -83,6 +87,21 @@ func (t *HashTracker) RecordBuilt(path string) error {
 		Hash:    hash,
 	}
 	return nil
+}
+
+// FirstSeen returns the timestamp when path was first seen by this tracker.
+// On the first call for a given path, it records time.Now() (UTC) and returns it.
+// Subsequent calls return the same stored timestamp, so the date is stable across builds.
+func (t *HashTracker) FirstSeen(path string) (time.Time, error) {
+	rec, ok := t.records[path]
+	if ok && !rec.FirstSeen.IsZero() {
+		return rec.FirstSeen, nil
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	rec.Path = path
+	rec.FirstSeen = now
+	t.records[path] = rec
+	return now, nil
 }
 
 // Flush writes the current state to the state file.

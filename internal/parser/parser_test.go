@@ -48,10 +48,13 @@ func TestYAMLParser_Parse(t *testing.T) {
 			wantErr:  true,
 		},
 		{
-			name:     "missing date returns error",
-			filename: "test.yaml",
-			yaml:     "title: No Date\ncontent: |\n  Missing date.\n",
-			wantErr:  true,
+			name:        "missing date is allowed (builder will fill it)",
+			filename:    "test.yaml",
+			yaml:        "title: No Date\nlayout: post\ncontent: |\n  Missing date.\n",
+			wantTitle:   "No Date",
+			wantLayout:  "post",
+			wantSlug:    "test",
+			wantURLPath: "/posts/test/",
 		},
 		{
 			name:     "missing content returns error",

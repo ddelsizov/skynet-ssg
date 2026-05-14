@@ -53,9 +53,6 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	if raw.Title == "" {
 		return nil, fmt.Errorf("%w in %s", ErrMissingTitle, path)
 	}
-	if raw.Date.IsZero() {
-		return nil, fmt.Errorf("parser: missing required field \"date\" in %s", path)
-	}
 	if raw.Content == "" {
 		return nil, fmt.Errorf("parser: missing required field \"content\" in %s", path)
 	}
