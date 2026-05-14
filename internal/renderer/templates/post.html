@@ -1,0 +1,15 @@
+{{template "base.html" .}}
+{{define "content"}}
+<article>
+    <header>
+        <h1>{{.Page.Title}}</h1>
+        <time datetime="{{.Page.Date.Format "2006-01-02"}}">{{.Page.Date.Format "January 2, 2006"}}</time>
+        {{if .Page.Tags}}
+        <ul class="tags">
+            {{range .Page.Tags}}<li>{{.}}</li>{{end}}
+        </ul>
+        {{end}}
+    </header>
+    <div class="content">{{.Page.ContentHTML}}</div>
+</article>
+{{end}}
