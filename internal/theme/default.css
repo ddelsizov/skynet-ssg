@@ -69,4 +69,5 @@ ul.tags li { display: inline; padding: 0; }
 ul.tags li::after { content: "]"; color: var(--secondary-color); position: static; }
 ul.tags li::before { content: "["; color: var(--secondary-color); position: static; }
 
+.terminal-nav .logo { overflow: visible; flex-shrink: 0; }
 .terminal-nav .logo a { white-space: nowrap; }
