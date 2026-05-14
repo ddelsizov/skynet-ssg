@@ -2,11 +2,6 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
-## [0.0.3] — 2026-05-14
-
-### Changed
-- 
-
 ## [0.0.2] — 2026-05-14
 
 ### Changed
