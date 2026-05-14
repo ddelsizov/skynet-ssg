@@ -2,6 +2,8 @@
 
 A Jekyll-inspired static site generator written in Go. Write posts and pages in YAML, get a clean HTML website.
 
+Vibecoded with ☮️ & ♥️
+
 ## Features
 
 - YAML source files with Markdown content
