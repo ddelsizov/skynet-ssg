@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.3] — 2026-05-14
+
+### Changed
+- Moved version increment logic to out-of-repo skynet-ssg-bump script; install.sh now build+install only
+
 ## [0.0.2] — 2026-05-14
 
 ### Changed
