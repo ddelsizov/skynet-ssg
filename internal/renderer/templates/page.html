@@ -1,0 +1,9 @@
+{{template "base.html" .}}
+{{define "content"}}
+<article>
+    <header>
+        <h1>{{.Page.Title}}</h1>
+    </header>
+    <div class="content">{{.Page.ContentHTML}}</div>
+</article>
+{{end}}
