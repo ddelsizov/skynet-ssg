@@ -160,7 +160,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
-	htaccess := "ErrorDocument 403 /403.html\nErrorDocument 404 /404.html\nErrorDocument 500 /500.html\n"
+	htaccess := "ErrorDocument 403 /403.html\nErrorDocument 404 /404.html\nErrorDocument 500 /500.html\n\n<Files \".ssg-state.json\">\n    Require all denied\n</Files>\n"
 	if err := os.WriteFile(filepath.Join(opts.OutputDir, ".htaccess"), []byte(htaccess), 0644); err != nil {
 		return fmt.Errorf("builder: write .htaccess: %w", err)
 	}
