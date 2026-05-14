@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.5] — 2026-05-14
+
+### Changed
+- Fix index to list only posts; pages (layout:page) are accessible via nav only
+
 ## [0.0.4] — 2026-05-14
 
 ### Changed
