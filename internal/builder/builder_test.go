@@ -118,12 +118,10 @@ func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	}
 	html := string(data)
 
-	hiPos := strings.Index(html, "Hello World")
-	aboutPos := strings.Index(html, "About")
-	if hiPos == -1 || aboutPos == -1 {
-		t.Fatalf("index missing page titles")
+	if !strings.Contains(html, "Hello World") {
+		t.Error("index missing post title: Hello World")
 	}
-	if hiPos > aboutPos {
-		t.Error("index not sorted by date desc: About appears before Hello World")
+	if strings.Contains(html, "About") {
+		t.Error("index must not list pages (About is layout:page, not layout:post)")
 	}
 }

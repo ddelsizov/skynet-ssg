@@ -77,7 +77,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 				if err != nil {
 					return fmt.Errorf("builder: parse %s: %w", path, err)
 				}
-				if !page.Draft {
+				if !page.Draft && page.Layout == "post" {
 					pages = append(pages, page)
 				}
 				return nil
@@ -108,7 +108,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 			}
 		}
 
-		if !page.Draft {
+		if !page.Draft && page.Layout == "post" {
 			pages = append(pages, page)
 		}
 		return nil
