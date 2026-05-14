@@ -39,20 +39,41 @@ type Renderer interface {
 // The goldmark Markdown renderer is used in its default (safe) configuration —
 // WithUnsafe is NOT enabled, so raw HTML in Markdown source is suppressed.
 // Templates are embedded via //go:embed and require no runtime file access.
+//
+// Each layout gets its own template.Template clone so that each layout's
+// {{define "content"}} applies only within that layout's parse tree. This
+// avoids the html/template limitation where the last-parsed "content" block
+// would otherwise win across all files in a shared parse set.
 type HTMLRenderer struct {
-	tmpl *template.Template
-	md   goldmark.Markdown
+	layouts map[string]*template.Template // keyed by layout name (e.g. "post", "page", "index")
+	md      goldmark.Markdown
 }
 
 // NewHTMLRenderer creates an HTMLRenderer with embedded templates.
 func NewHTMLRenderer() (*HTMLRenderer, error) {
-	tmpl, err := template.ParseFS(templateFiles, "templates/*.html")
+	// Parse the base template first — it is the shared skeleton.
+	base, err := template.New("base.html").ParseFS(templateFiles, "templates/base.html")
 	if err != nil {
-		return nil, fmt.Errorf("renderer: parse templates: %w", err)
+		return nil, fmt.Errorf("renderer: parse base template: %w", err)
 	}
+
+	layouts := make(map[string]*template.Template)
+	for _, layout := range []string{"post", "page", "index"} {
+		// Clone the base so each layout gets its own isolated template set.
+		clone, err := base.Clone()
+		if err != nil {
+			return nil, fmt.Errorf("renderer: clone base for layout %q: %w", layout, err)
+		}
+		_, err = clone.ParseFS(templateFiles, "templates/"+layout+".html")
+		if err != nil {
+			return nil, fmt.Errorf("renderer: parse layout %q: %w", layout, err)
+		}
+		layouts[layout] = clone
+	}
+
 	return &HTMLRenderer{
-		tmpl: tmpl,
-		md:   goldmark.New(),
+		layouts: layouts,
+		md:      goldmark.New(),
 	}, nil
 }
 
@@ -79,7 +100,11 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig) ([]byte,
 	if layout == "" {
 		layout = "page"
 	}
-	tmplName := layout + ".html"
+
+	tmpl, ok := r.layouts[layout]
+	if !ok {
+		return nil, fmt.Errorf("renderer: unknown layout %q", layout)
+	}
 
 	data := TemplateData{
 		Site: cfg,
@@ -87,8 +112,8 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig) ([]byte,
 	}
 
 	var buf bytes.Buffer
-	if err := r.tmpl.ExecuteTemplate(&buf, tmplName, data); err != nil {
-		return nil, fmt.Errorf("renderer: execute template %q: %w", tmplName, err)
+	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
+		return nil, fmt.Errorf("renderer: execute template %q: %w", layout+".html", err)
 	}
 	return buf.Bytes(), nil
 }
@@ -96,13 +121,17 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig) ([]byte,
 // RenderIndex renders the site index given an already-sorted list of pages.
 // The index is special-cased because it spans all pages, not one.
 func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig) ([]byte, error) {
+	tmpl, ok := r.layouts["index"]
+	if !ok {
+		return nil, fmt.Errorf("renderer: index layout not found")
+	}
 	data := TemplateData{
 		Site:  cfg,
 		Page:  &pageView{Page: &model.Page{}},
 		Pages: pages,
 	}
 	var buf bytes.Buffer
-	if err := r.tmpl.ExecuteTemplate(&buf, "index.html", data); err != nil {
+	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
 		return nil, fmt.Errorf("renderer: execute index template: %w", err)
 	}
 	return buf.Bytes(), nil
