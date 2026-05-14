@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.4] — 2026-05-14
+
+### Changed
+- Generate 404, 500, 403 error pages on every build using the error layout template
+
 ## [0.0.3] — 2026-05-14
 
 ### Changed
