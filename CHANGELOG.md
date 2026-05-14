@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.7] — 2026-05-14
+
+### Changed
+- Add --name flag to init; scaffold about page; idempotent init (safe to re-run); emoji shortcode support via goldmark-emoji; .htaccess with error page directives and .ssg-state.json access denied; logo nowrap and overflow fix
+
 ## [0.0.6] — 2026-05-14
 
 ### Changed
