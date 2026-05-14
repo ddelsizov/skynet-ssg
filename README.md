@@ -16,13 +16,21 @@ A Jekyll-inspired static site generator written in Go. Write posts and pages in 
 
 ## Installation
 
+Clone and install to `~/.local/bin` (already on PATH for most Linux systems):
+
 ```sh
 git clone https://codeberg.org/ddelsizov/skynet-ssg
 cd skynet-ssg
-go build -o skynet-ssg ./cmd/skynet-ssg/
+bash install.sh
 ```
 
-Or install directly:
+To install to a custom directory:
+
+```sh
+INSTALL_DIR=/usr/local/bin bash install.sh
+```
+
+Or install directly with Go:
 
 ```sh
 go install codeberg.org/ddelsizov/skynet-ssg/cmd/skynet-ssg@latest
