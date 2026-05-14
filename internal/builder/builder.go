@@ -160,6 +160,11 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
+	htaccess := "ErrorDocument 403 /403.html\nErrorDocument 404 /404.html\nErrorDocument 500 /500.html\n"
+	if err := os.WriteFile(filepath.Join(opts.OutputDir, ".htaccess"), []byte(htaccess), 0644); err != nil {
+		return fmt.Errorf("builder: write .htaccess: %w", err)
+	}
+
 	if b.tracker != nil {
 		if err := b.tracker.Flush(); err != nil {
 			return fmt.Errorf("builder: flush tracker: %w", err)

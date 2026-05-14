@@ -7,6 +7,7 @@ import (
 	"html/template"
 
 	"github.com/yuin/goldmark"
+	emoji "github.com/yuin/goldmark-emoji"
 
 	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
@@ -73,7 +74,7 @@ func NewHTMLRenderer() (*HTMLRenderer, error) {
 
 	return &HTMLRenderer{
 		layouts: layouts,
-		md:      goldmark.New(),
+		md:      goldmark.New(goldmark.WithExtensions(emoji.Emoji)),
 	}, nil
 }
 

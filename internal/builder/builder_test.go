@@ -52,6 +52,7 @@ func TestSiteBuilder_FullBuild(t *testing.T) {
 		"404.html",
 		"500.html",
 		"403.html",
+		".htaccess",
 	}
 	for _, f := range want {
 		if _, err := os.Stat(filepath.Join(outDir, f)); os.IsNotExist(err) {

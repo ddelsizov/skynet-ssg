@@ -112,6 +112,7 @@ func initCmd() *cobra.Command {
 			files := map[string]string{
 				dir + "/site.yaml":               fmt.Sprintf("title: %q\nbase_url: \"http://localhost\"\nauthor: \"\"\n", siteName),
 				dir + "/_posts/hello-world.yaml": "---\ntitle: \"Hello World\"\ndate: 2024-01-01\nlayout: post\ntags: [intro]\ncontent: |\n  Welcome to your new **skynet-ssg** site.\n",
+				dir + "/pages/about.yaml":        "---\ntitle: \"About\"\nlayout: page\ncontent: |\n  This site is built with [skynet-ssg](https://codeberg.org/ddelsizov/skynet-ssg).\n",
 			}
 			for path, content := range files {
 				if err := os.WriteFile(path, []byte(content), 0644); err != nil {

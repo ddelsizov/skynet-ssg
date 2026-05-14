@@ -58,6 +58,14 @@ func TestHTMLRenderer_Render(t *testing.T) {
 			},
 		},
 		{
+			name: "emoji shortcodes rendered",
+			page: &model.Page{
+				FrontMatter: model.FrontMatter{Title: "Emoji", Layout: "page"},
+				Content:     "Hello :wave: world :earth_africa:",
+			},
+			wantStrings: []string{"&#x1f44b;", "&#x1f30d;"},
+		},
+		{
 			name: "XSS: title is escaped",
 			page: &model.Page{
 				FrontMatter: model.FrontMatter{
