@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.6] — 2026-05-14
+
+### Changed
+- Error pages (404/500/403) on every build; index shows posts only; dynamic post dates with stable build-time stamps; docs updated
+
 ## [0.0.5] — 2026-05-14
 
 ### Changed
