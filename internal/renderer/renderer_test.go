@@ -1,0 +1,117 @@
+package renderer_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
+	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
+	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
+)
+
+func TestHTMLRenderer_Render(t *testing.T) {
+	r, err := renderer.NewHTMLRenderer()
+	if err != nil {
+		t.Fatalf("NewHTMLRenderer: %v", err)
+	}
+
+	cfg := &config.SiteConfig{Title: "Test Site", BaseURL: "http://localhost"}
+
+	tests := []struct {
+		name        string
+		page        *model.Page
+		wantStrings []string
+	}{
+		{
+			name: "post layout",
+			page: &model.Page{
+				FrontMatter: model.FrontMatter{
+					Title:  "Hello World",
+					Date:   time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC),
+					Layout: "post",
+					Tags:   []string{"intro"},
+				},
+				Content: "This is **bold** text.",
+			},
+			wantStrings: []string{
+				"Hello World",
+				"<strong>bold</strong>",
+				"Test Site",
+				"intro",
+				"January 15, 2024",
+			},
+		},
+		{
+			name: "page layout",
+			page: &model.Page{
+				FrontMatter: model.FrontMatter{
+					Title:  "About",
+					Layout: "page",
+				},
+				Content: "About this _site_.",
+			},
+			wantStrings: []string{
+				"About",
+				"<em>site</em>",
+				"Test Site",
+			},
+		},
+		{
+			name: "XSS: title is escaped",
+			page: &model.Page{
+				FrontMatter: model.FrontMatter{
+					Title:  "<script>alert(1)</script>",
+					Layout: "page",
+				},
+				Content: "body",
+			},
+			wantStrings: []string{
+				"&lt;script&gt;",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := r.Render(tt.page, cfg)
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			html := string(out)
+			for _, want := range tt.wantStrings {
+				if !strings.Contains(html, want) {
+					t.Errorf("output missing %q\nGot:\n%s", want, html)
+				}
+			}
+		})
+	}
+}
+
+func TestHTMLRenderer_RenderIndex(t *testing.T) {
+	r, err := renderer.NewHTMLRenderer()
+	if err != nil {
+		t.Fatalf("NewHTMLRenderer: %v", err)
+	}
+	cfg := &config.SiteConfig{Title: "My Site"}
+	pages := []*model.Page{
+		{
+			FrontMatter: model.FrontMatter{Title: "Post One", Date: time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)},
+			URLPath:     "/posts/post-one/",
+		},
+		{
+			FrontMatter: model.FrontMatter{Title: "Post Two", Date: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+			URLPath:     "/posts/post-two/",
+		},
+	}
+	out, err := r.RenderIndex(pages, cfg)
+	if err != nil {
+		t.Fatalf("RenderIndex: %v", err)
+	}
+	html := string(out)
+	for _, want := range []string{"Post One", "Post Two", "/posts/post-one/", "My Site"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("index missing %q", want)
+		}
+	}
+}
