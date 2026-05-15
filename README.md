@@ -222,6 +222,10 @@ go test -race ./...
 bash scripts/smoke_test.sh
 ```
 
+## Credits
+
+- [Terminal CSS](https://terminalcss.xyz) — the dark terminal theme embedded in every generated site
+
 ## License
 
 MIT
