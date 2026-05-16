@@ -126,6 +126,29 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		// silently skip unknown slugs
 	}
 
+	// Wire parent→child relationships for pages that declare a parent slug.
+	for _, pp := range collected {
+		p := pp.page
+		if p.Parent == "" {
+			continue
+		}
+		parent, ok := pagesBySlug[p.Parent]
+		if !ok {
+			fmt.Fprintf(os.Stderr, "builder: parent page %q not found for %q\n", p.Parent, p.Slug)
+			continue
+		}
+		p.ParentPage = parent
+		parent.Children = append(parent.Children, p)
+	}
+	// Sort each parent's children alphabetically by title for stable output.
+	for _, pp := range collected {
+		if len(pp.page.Children) > 1 {
+			sort.Slice(pp.page.Children, func(i, j int) bool {
+				return pp.page.Children[i].Title < pp.page.Children[j].Title
+			})
+		}
+	}
+
 	// Pass 2: render pages that need it (all on full build; changed on incremental).
 	for _, pp := range collected {
 		if !pp.needsRender {

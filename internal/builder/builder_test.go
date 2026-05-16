@@ -197,6 +197,97 @@ func TestSiteBuilder_NavItems_UnknownSlugSkipped(t *testing.T) {
 	}
 }
 
+func TestSiteBuilder_SubpageRelationships(t *testing.T) {
+	// Build a mini site with one parent page and two child pages.
+	// Verify Children and ParentPage are wired correctly after Build.
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	pagesDir := filepath.Join(srcDir, "pages")
+	if err := os.MkdirAll(pagesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	parentYAML := "title: Projects\nlayout: page\ncontent: |\n  Parent page.\n"
+	childAYAML := "title: Alpha\nlayout: page\nparent: projects\ncontent: |\n  Child alpha.\n"
+	childBYAML := "title: Beta\nlayout: page\nparent: projects\ncontent: |\n  Child beta.\n"
+
+	for name, body := range map[string]string{
+		"projects.yaml": parentYAML,
+		"alpha.yaml":    childAYAML,
+		"beta.yaml":     childBYAML,
+	} {
+		if err := os.WriteFile(filepath.Join(pagesDir, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := &config.SiteConfig{Title: "Test"}
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
+
+	b := newTestBuilder(t, outDir)
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	// Verify child output files exist at nested paths.
+	for _, f := range []string{
+		"pages/projects/alpha/index.html",
+		"pages/projects/beta/index.html",
+		"pages/projects/index.html",
+	} {
+		if _, err := os.Stat(filepath.Join(outDir, f)); os.IsNotExist(err) {
+			t.Errorf("expected output file missing: %s", f)
+		}
+	}
+
+	// Verify parent page HTML contains subpages section with both children.
+	parentHTML, err := os.ReadFile(filepath.Join(outDir, "pages/projects/index.html"))
+	if err != nil {
+		t.Fatalf("read parent page: %v", err)
+	}
+	html := string(parentHTML)
+	if !strings.Contains(html, "/pages/projects/alpha/") {
+		t.Error("parent page missing link to child Alpha")
+	}
+	if !strings.Contains(html, "/pages/projects/beta/") {
+		t.Error("parent page missing link to child Beta")
+	}
+
+	// Verify child page HTML contains breadcrumb back to parent.
+	alphaHTML, err := os.ReadFile(filepath.Join(outDir, "pages/projects/alpha/index.html"))
+	if err != nil {
+		t.Fatalf("read alpha page: %v", err)
+	}
+	if !strings.Contains(string(alphaHTML), "/pages/projects/") {
+		t.Error("alpha page missing breadcrumb link to parent")
+	}
+}
+
+func TestSiteBuilder_SubpageUnknownParent(t *testing.T) {
+	// A child page referencing a non-existent parent must not cause Build to fail.
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	pagesDir := filepath.Join(srcDir, "pages")
+	if err := os.MkdirAll(pagesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	orphanYAML := "title: Orphan\nlayout: page\nparent: nonexistent\ncontent: |\n  No parent here.\n"
+	if err := os.WriteFile(filepath.Join(pagesDir, "orphan.yaml"), []byte(orphanYAML), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.SiteConfig{Title: "Test"}
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
+
+	b := newTestBuilder(t, outDir)
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Errorf("Build must not fail for unknown parent slug: %v", err)
+	}
+}
+
 func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	outDir := t.TempDir()
 	b := newTestBuilder(t, outDir)
