@@ -2,6 +2,17 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.9] — 2026-05-16
+
+### Added
+- Subpages: set `parent: <slug>` on a page to nest it one level under another page (`/pages/parent/child/`)
+- Parent pages automatically list their children in a "Subpages" section
+- Breadcrumb navigation on child pages
+
+### Fixed
+- Sites without `nav.pages` in `site.yaml` now auto-show all non-post pages in the nav after upgrading (backward-compatible default)
+- Error pages (403, 404, 500) now render with the full site nav instead of an empty bar
+
 ## [0.0.8] — 2026-05-16
 
 ### Added
