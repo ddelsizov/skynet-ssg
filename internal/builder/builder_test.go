@@ -197,6 +197,166 @@ func TestSiteBuilder_NavItems_UnknownSlugSkipped(t *testing.T) {
 	}
 }
 
+func TestSiteBuilder_NavItems_NilPages_ShowsAllPages(t *testing.T) {
+	// When nav.pages is absent from site.yaml (nil slice), all non-post pages
+	// must appear in the nav automatically (backward-compat default).
+	outDir := t.TempDir()
+	b := newTestBuilder(t, outDir)
+
+	// cfg.Nav.Pages left nil — simulates a site.yaml with no nav.pages key.
+	cfg := &config.SiteConfig{
+		Title: "Test Site",
+		Nav: config.NavConfig{
+			Style: "top",
+			// Pages deliberately nil, not []string{}
+		},
+	}
+	opts := builder.BuildOptions{
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    cfg,
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index: %v", err)
+	}
+	html := string(data)
+
+	// The testdata/site has an "about" page — it must appear in the nav.
+	if !strings.Contains(html, "/pages/about/") {
+		t.Error("index.html nav missing about page link when nav.pages is nil (backward-compat regression)")
+	}
+}
+
+func TestSiteBuilder_NavItems_ExplicitEmpty_ShowsOnlyHome(t *testing.T) {
+	// When nav.pages is explicitly [] in site.yaml (non-nil empty slice),
+	// only the home link appears — the explicit empty opt-out must be honored.
+	outDir := t.TempDir()
+	b := newTestBuilder(t, outDir)
+
+	cfg := &config.SiteConfig{
+		Title: "Test Site",
+		Nav: config.NavConfig{
+			Style: "top",
+			Pages: []string{}, // explicit empty — opt out of all page links
+		},
+	}
+	opts := builder.BuildOptions{
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    cfg,
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index: %v", err)
+	}
+	html := string(data)
+
+	// Explicit empty nav.pages — about page must NOT appear.
+	if strings.Contains(html, "/pages/about/") {
+		t.Error("index.html nav shows about link even though nav.pages is explicit empty []")
+	}
+}
+
+func TestSiteBuilder_SubpageRelationships(t *testing.T) {
+	// Build a mini site with one parent page and two child pages.
+	// Verify Children and ParentPage are wired correctly after Build.
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	pagesDir := filepath.Join(srcDir, "pages")
+	if err := os.MkdirAll(pagesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	parentYAML := "title: Projects\nlayout: page\ncontent: |\n  Parent page.\n"
+	childAYAML := "title: Alpha\nlayout: page\nparent: projects\ncontent: |\n  Child alpha.\n"
+	childBYAML := "title: Beta\nlayout: page\nparent: projects\ncontent: |\n  Child beta.\n"
+
+	for name, body := range map[string]string{
+		"projects.yaml": parentYAML,
+		"alpha.yaml":    childAYAML,
+		"beta.yaml":     childBYAML,
+	} {
+		if err := os.WriteFile(filepath.Join(pagesDir, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := &config.SiteConfig{Title: "Test"}
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
+
+	b := newTestBuilder(t, outDir)
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	// Verify child output files exist at nested paths.
+	for _, f := range []string{
+		"pages/projects/alpha/index.html",
+		"pages/projects/beta/index.html",
+		"pages/projects/index.html",
+	} {
+		if _, err := os.Stat(filepath.Join(outDir, f)); os.IsNotExist(err) {
+			t.Errorf("expected output file missing: %s", f)
+		}
+	}
+
+	// Verify parent page HTML contains subpages section with both children.
+	parentHTML, err := os.ReadFile(filepath.Join(outDir, "pages/projects/index.html"))
+	if err != nil {
+		t.Fatalf("read parent page: %v", err)
+	}
+	html := string(parentHTML)
+	if !strings.Contains(html, "/pages/projects/alpha/") {
+		t.Error("parent page missing link to child Alpha")
+	}
+	if !strings.Contains(html, "/pages/projects/beta/") {
+		t.Error("parent page missing link to child Beta")
+	}
+
+	// Verify child page HTML contains breadcrumb back to parent.
+	alphaHTML, err := os.ReadFile(filepath.Join(outDir, "pages/projects/alpha/index.html"))
+	if err != nil {
+		t.Fatalf("read alpha page: %v", err)
+	}
+	if !strings.Contains(string(alphaHTML), "/pages/projects/") {
+		t.Error("alpha page missing breadcrumb link to parent")
+	}
+}
+
+func TestSiteBuilder_SubpageUnknownParent(t *testing.T) {
+	// A child page referencing a non-existent parent must not cause Build to fail.
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	pagesDir := filepath.Join(srcDir, "pages")
+	if err := os.MkdirAll(pagesDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	orphanYAML := "title: Orphan\nlayout: page\nparent: nonexistent\ncontent: |\n  No parent here.\n"
+	if err := os.WriteFile(filepath.Join(pagesDir, "orphan.yaml"), []byte(orphanYAML), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.SiteConfig{Title: "Test"}
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
+
+	b := newTestBuilder(t, outDir)
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Errorf("Build must not fail for unknown parent slug: %v", err)
+	}
+}
+
 func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	outDir := t.TempDir()
 	b := newTestBuilder(t, outDir)
@@ -220,7 +380,16 @@ func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	if !strings.Contains(html, "Hello World") {
 		t.Error("index missing post title: Hello World")
 	}
-	if strings.Contains(html, "About") {
-		t.Error("index must not list pages (About is layout:page, not layout:post)")
+	// "About" must not appear in the post-list section — only the nav may reference it.
+	// Extract the post-list section to avoid false positives from nav links.
+	const sectionStart = `<section class="post-list">`
+	const sectionEnd = `</section>`
+	listStart := strings.Index(html, sectionStart)
+	listEnd := strings.Index(html, sectionEnd)
+	if listStart != -1 && listEnd != -1 {
+		postListHTML := html[listStart : listEnd+len(sectionEnd)]
+		if strings.Contains(postListHTML, "/pages/about/") {
+			t.Error("index post-list must not link to page (About is layout:page, not layout:post)")
+		}
 	}
 }

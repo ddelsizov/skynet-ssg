@@ -62,6 +62,24 @@ func TestYAMLParser_Parse(t *testing.T) {
 			yaml:     "title: No Content\ndate: 2024-01-01\n",
 			wantErr:  true,
 		},
+		{
+			name:     "page with parent gets nested URL path",
+			filename: "my-page.yaml",
+			yaml:     "title: My Page\ndate: 2024-01-01\nlayout: page\nparent: projects\ncontent: |\n  Child page.\n",
+			wantTitle:   "My Page",
+			wantLayout:  "page",
+			wantSlug:    "my-page",
+			wantURLPath: "/pages/projects/my-page/",
+		},
+		{
+			name:     "page without parent uses flat URL path",
+			filename: "standalone.yaml",
+			yaml:     "title: Standalone\ndate: 2024-01-01\nlayout: page\ncontent: |\n  No parent.\n",
+			wantTitle:   "Standalone",
+			wantLayout:  "page",
+			wantSlug:    "standalone",
+			wantURLPath: "/pages/standalone/",
+		},
 	}
 
 	for _, tt := range tests {
@@ -152,6 +170,12 @@ func TestYAMLParser_OutputPath(t *testing.T) {
 			filename:       "my-page.yaml",
 			yaml:           "title: My Page\ndate: 2024-01-15\nlayout: page\ncontent: body\n",
 			wantOutputPath: filepath.Join("pages", "my-page", "index.html"),
+		},
+		{
+			name:           "child page output path includes parent slug",
+			filename:       "my-page.yaml",
+			yaml:           "title: My Page\ndate: 2024-01-15\nlayout: page\nparent: projects\ncontent: body\n",
+			wantOutputPath: filepath.Join("pages", "projects", "my-page", "index.html"),
 		},
 	}
 	for _, tt := range tests {

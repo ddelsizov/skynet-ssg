@@ -1,8 +1,25 @@
 {{define "content"}}
+{{if .Page.ParentPage}}
+<nav class="breadcrumb">
+  <a href="/">Home</a> &rsaquo;
+  <a href="{{.Page.ParentPage.URLPath}}">{{.Page.ParentPage.Title}}</a> &rsaquo;
+  {{.Page.Title}}
+</nav>
+{{end}}
 <article>
     <header>
         <h1>{{.Page.Title}}</h1>
     </header>
     <div class="content">{{.Page.ContentHTML}}</div>
 </article>
+{{if .Page.Children}}
+<section class="subpages">
+  <h2>Subpages</h2>
+  <ul>
+    {{range .Page.Children}}
+    <li><a href="{{.URLPath}}">{{.Title}}</a></li>
+    {{end}}
+  </ul>
+</section>
+{{end}}
 {{end}}

@@ -36,6 +36,7 @@ type rawPage struct {
 	Layout  string    `yaml:"layout"`
 	Tags    []string  `yaml:"tags"`
 	Draft   bool      `yaml:"draft"`
+	Parent  string    `yaml:"parent"`
 	Content string    `yaml:"content"`
 }
 
@@ -69,19 +70,25 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 			Layout: raw.Layout,
 			Tags:   raw.Tags,
 			Draft:  raw.Draft,
+			Parent: raw.Parent,
 		},
 		Content:    raw.Content,
 		SourcePath: path,
 		Slug:       slug,
 	}
-	// Set URLPath and OutputPath based on layout.
+	// Set URLPath and OutputPath based on layout and optional parent slug.
 	switch raw.Layout {
 	case "post":
 		page.URLPath = "/posts/" + slug + "/"
 		page.OutputPath = filepath.Join("posts", slug, "index.html")
 	default:
-		page.URLPath = "/pages/" + slug + "/"
-		page.OutputPath = filepath.Join("pages", slug, "index.html")
+		if raw.Parent != "" {
+			page.URLPath = "/pages/" + raw.Parent + "/" + slug + "/"
+			page.OutputPath = filepath.Join("pages", raw.Parent, slug, "index.html")
+		} else {
+			page.URLPath = "/pages/" + slug + "/"
+			page.OutputPath = filepath.Join("pages", slug, "index.html")
+		}
 	}
 	return page, nil
 }

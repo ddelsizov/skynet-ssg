@@ -114,3 +114,27 @@ ul.tags li::before { content: "["; color: var(--secondary-color); position: stat
   display: flex;
   flex-direction: column;
 }
+
+/* Breadcrumb navigation */
+.breadcrumb {
+  font-size: 0.9em;
+  margin-bottom: calc(var(--global-space) * 2);
+  color: var(--secondary-color);
+}
+.breadcrumb a {
+  color: var(--primary-color);
+}
+
+/* Subpages list */
+.subpages {
+  margin-top: calc(var(--global-space) * 3);
+  border-top: 1px solid var(--secondary-color);
+  padding-top: var(--global-space);
+}
+.subpages ul {
+  list-style: none;
+  padding: 0;
+}
+.subpages ul li {
+  margin-bottom: calc(var(--global-space) / 2);
+}
