@@ -153,6 +153,21 @@ theme_credit_url: ""          # optional URL for the credit link
 
 **`theme_credit_url`** sets the URL for the theme credit link. Only used when `theme_credit` is a non-empty, non-`none` value.
 
+### Images
+
+Place image files in `assets/` (or a subfolder) in your site's source directory. They are copied to `_site/assets/` on every build. Reference them in post or page content using standard Markdown image syntax:
+
+```yaml
+content: |
+  Here is a photo:
+
+  ![A description of the image](/assets/photo.jpg)
+
+  And a banner from a subfolder:
+
+  ![Banner](/assets/images/banner.png)
+```
+
 ### Draft Posts
 
 Set `draft: true` to exclude a post from the index:
@@ -171,11 +186,15 @@ content: |
 
 ```
 my-site/
-├── site.yaml          # site configuration
-├── theme.css          # optional custom theme (overrides built-in Terminal CSS)
-├── _posts/            # blog posts (layout: post)
+├── site.yaml                  # site configuration
+├── theme.css                  # optional custom theme (overrides built-in Terminal CSS)
+├── assets/                    # static files copied to _site/assets/ on every build
+│   ├── photo.jpg
+│   └── images/
+│       └── banner.png
+├── _posts/                    # blog posts (layout: post)
 │   └── hello-world.yaml
-└── pages/             # static pages (layout: page)
+└── pages/                     # static pages (layout: page)
     └── about.yaml
 ```
 

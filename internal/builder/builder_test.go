@@ -393,3 +393,67 @@ func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyAssets(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	// Create source assets tree
+	if err := os.MkdirAll(filepath.Join(srcDir, "assets", "images"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "assets", "photo.jpg"), []byte("JPEGDATA"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "assets", "images", "banner.png"), []byte("PNGDATA"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := renderer.NewHTMLRenderer()
+	if err != nil {
+		t.Fatalf("NewHTMLRenderer: %v", err)
+	}
+	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r, nil)
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: &config.SiteConfig{}}
+	// Write a minimal post so Build doesn't error
+	if err := os.MkdirAll(filepath.Join(srcDir, "_posts"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	post := "title: \"Test\"\nlayout: post\ncontent: |\n  Hello.\n"
+	if err := os.WriteFile(filepath.Join(srcDir, "_posts", "test.yaml"), []byte(post), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	for _, rel := range []string{"photo.jpg", filepath.Join("images", "banner.png")} {
+		dest := filepath.Join(outDir, "assets", rel)
+		if _, err := os.Stat(dest); err != nil {
+			t.Errorf("expected asset at %s: %v", dest, err)
+		}
+	}
+}
+
+func TestCopyAssets_NoAssetsDir(t *testing.T) {
+	srcDir := t.TempDir()
+	outDir := t.TempDir()
+
+	r, err := renderer.NewHTMLRenderer()
+	if err != nil {
+		t.Fatalf("NewHTMLRenderer: %v", err)
+	}
+	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r, nil)
+	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: &config.SiteConfig{}}
+	if err := os.MkdirAll(filepath.Join(srcDir, "_posts"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	post := "title: \"Test\"\nlayout: post\ncontent: |\n  Hello.\n"
+	if err := os.WriteFile(filepath.Join(srcDir, "_posts", "test.yaml"), []byte(post), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// Build must succeed even with no assets/ dir in source
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build with no assets dir: %v", err)
+	}
+}

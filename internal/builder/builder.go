@@ -222,6 +222,10 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		return fmt.Errorf("builder: write index: %w", err)
 	}
 
+	if err := copyAssets(opts.SourceDir, opts.OutputDir); err != nil {
+		return fmt.Errorf("builder: copy assets: %w", err)
+	}
+
 	if err := theme.Write(opts.SourceDir, opts.OutputDir); err != nil {
 		return fmt.Errorf("builder: write theme: %w", err)
 	}
@@ -263,6 +267,34 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 // If the tracker has a recorded first-seen time for the file it is used,
 // otherwise the current build time is used (not persisted, so it varies per build
 // when no tracker is available — the tracker is always present in normal use).
+// copyAssets copies every file under <sourceDir>/assets/ to <outputDir>/assets/,
+// preserving the directory tree. Missing source dir is silently ignored.
+// theme.Write runs after this and overwrites default.css with the correct theme.
+func copyAssets(sourceDir, outputDir string) error {
+	srcAssets := filepath.Join(sourceDir, "assets")
+	if _, err := os.Stat(srcAssets); os.IsNotExist(err) {
+		return nil
+	}
+	return filepath.WalkDir(srcAssets, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(srcAssets, path)
+		if err != nil {
+			return fmt.Errorf("builder: rel path %s: %w", path, err)
+		}
+		dest := filepath.Join(outputDir, "assets", rel)
+		if d.IsDir() {
+			return os.MkdirAll(dest, 0755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("builder: read asset %s: %w", path, err)
+		}
+		return os.WriteFile(dest, data, 0644)
+	})
+}
+
 func (b *SiteBuilder) fillDate(page *model.Page, path string) error {
 	if !page.Date.IsZero() {
 		return nil
