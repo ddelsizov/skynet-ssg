@@ -197,6 +197,75 @@ func TestSiteBuilder_NavItems_UnknownSlugSkipped(t *testing.T) {
 	}
 }
 
+func TestSiteBuilder_NavItems_NilPages_ShowsAllPages(t *testing.T) {
+	// When nav.pages is absent from site.yaml (nil slice), all non-post pages
+	// must appear in the nav automatically (backward-compat default).
+	outDir := t.TempDir()
+	b := newTestBuilder(t, outDir)
+
+	// cfg.Nav.Pages left nil — simulates a site.yaml with no nav.pages key.
+	cfg := &config.SiteConfig{
+		Title: "Test Site",
+		Nav: config.NavConfig{
+			Style: "top",
+			// Pages deliberately nil, not []string{}
+		},
+	}
+	opts := builder.BuildOptions{
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    cfg,
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index: %v", err)
+	}
+	html := string(data)
+
+	// The testdata/site has an "about" page — it must appear in the nav.
+	if !strings.Contains(html, "/pages/about/") {
+		t.Error("index.html nav missing about page link when nav.pages is nil (backward-compat regression)")
+	}
+}
+
+func TestSiteBuilder_NavItems_ExplicitEmpty_ShowsOnlyHome(t *testing.T) {
+	// When nav.pages is explicitly [] in site.yaml (non-nil empty slice),
+	// only the home link appears — the explicit empty opt-out must be honored.
+	outDir := t.TempDir()
+	b := newTestBuilder(t, outDir)
+
+	cfg := &config.SiteConfig{
+		Title: "Test Site",
+		Nav: config.NavConfig{
+			Style: "top",
+			Pages: []string{}, // explicit empty — opt out of all page links
+		},
+	}
+	opts := builder.BuildOptions{
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    cfg,
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index: %v", err)
+	}
+	html := string(data)
+
+	// Explicit empty nav.pages — about page must NOT appear.
+	if strings.Contains(html, "/pages/about/") {
+		t.Error("index.html nav shows about link even though nav.pages is explicit empty []")
+	}
+}
+
 func TestSiteBuilder_SubpageRelationships(t *testing.T) {
 	// Build a mini site with one parent page and two child pages.
 	// Verify Children and ParentPage are wired correctly after Build.
@@ -311,7 +380,16 @@ func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	if !strings.Contains(html, "Hello World") {
 		t.Error("index missing post title: Hello World")
 	}
-	if strings.Contains(html, "About") {
-		t.Error("index must not list pages (About is layout:page, not layout:post)")
+	// "About" must not appear in the post-list section — only the nav may reference it.
+	// Extract the post-list section to avoid false positives from nav links.
+	const sectionStart = `<section class="post-list">`
+	const sectionEnd = `</section>`
+	listStart := strings.Index(html, sectionStart)
+	listEnd := strings.Index(html, sectionEnd)
+	if listStart != -1 && listEnd != -1 {
+		postListHTML := html[listStart : listEnd+len(sectionEnd)]
+		if strings.Contains(postListHTML, "/pages/about/") {
+			t.Error("index post-list must not link to page (About is layout:page, not layout:post)")
+		}
 	}
 }

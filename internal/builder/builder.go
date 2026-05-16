@@ -118,12 +118,37 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	}
 
 	// Resolve nav items from site.yaml nav.pages; home is always first.
+	// Backward-compat: if nav.pages is absent from site.yaml the slice is nil
+	// (yaml.v3 leaves it nil for a missing key vs. empty for an explicit []).
+	// In that case, show all non-draft, non-post pages so that existing sites
+	// don't silently lose their nav links after upgrading.
 	navItems := []renderer.NavItem{{Title: "home", URL: "/"}}
-	for _, slug := range opts.Config.Nav.Pages {
-		if p, ok := pagesBySlug[slug]; ok {
-			navItems = append(navItems, renderer.NavItem{Title: p.Title, URL: p.URLPath})
+	if opts.Config.Nav.Pages == nil {
+		// No nav.pages key — show every non-post page, sorted by title.
+		type navPage struct {
+			title string
+			url   string
 		}
-		// silently skip unknown slugs
+		var autoPages []navPage
+		for _, pp := range collected {
+			p := pp.page
+			if p.Layout != "post" {
+				autoPages = append(autoPages, navPage{title: p.Title, url: p.URLPath})
+			}
+		}
+		sort.Slice(autoPages, func(i, j int) bool {
+			return autoPages[i].title < autoPages[j].title
+		})
+		for _, np := range autoPages {
+			navItems = append(navItems, renderer.NavItem{Title: np.title, URL: np.url})
+		}
+	} else {
+		for _, slug := range opts.Config.Nav.Pages {
+			if p, ok := pagesBySlug[slug]; ok {
+				navItems = append(navItems, renderer.NavItem{Title: p.Title, URL: p.URLPath})
+			}
+			// silently skip unknown slugs
+		}
 	}
 
 	// Wire parent→child relationships for pages that declare a parent slug.
@@ -211,7 +236,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		{500, "500.html", "500 — Server Error", "Something went wrong. Please try again later."},
 		{403, "403.html", "403 — Forbidden", "You do not have permission to access this page."},
 	} {
-		errHTML, err := b.renderer.RenderError(ep.code, ep.title, ep.message, opts.Config, nil)
+		errHTML, err := b.renderer.RenderError(ep.code, ep.title, ep.message, opts.Config, navItems)
 		if err != nil {
 			return fmt.Errorf("builder: render %s: %w", ep.file, err)
 		}
