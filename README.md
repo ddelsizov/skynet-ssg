@@ -99,7 +99,26 @@ Create `site.yaml` in your source directory:
 title: "My Site"
 base_url: "https://example.com"
 author: "Your Name"
+nav:
+  style: top        # top (default) | left | right
+  pages:            # page slugs to show in nav, in order
+    - about
+    - contact
+index:
+  show: posts       # posts (default) | pages | all
 ```
+
+**`nav.style`** controls where the navigation renders:
+- `top` (default) — horizontal bar in the page header
+- `left` — sidebar to the left of the content
+- `right` — sidebar to the right of the content
+
+**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. Unknown slugs are silently ignored.
+
+**`index.show`** controls what appears on the homepage:
+- `posts` (default) — only blog posts, sorted by date
+- `pages` — only pages (non-posts)
+- `all` — both posts and pages
 
 ### Draft Posts
 
@@ -140,14 +159,17 @@ If you write a theme from scratch, include styles for these selectors that the b
 
 | Selector | Purpose |
 |---|---|
-| `.site-header` | Page header wrapper |
+| `.site-header` | Page header wrapper (top nav style) |
 | `.site-footer` | Page footer |
 | `.terminal-nav` | Top navigation container |
-| `.terminal-menu` | Nav `<ul>` element |
+| `.terminal-menu` | Nav `<ul>` element (top nav style) |
 | `.logo` | Site title link in nav |
 | `.container` | Main content wrapper |
-| `.post-list` | Homepage post list |
+| `.post-list` | Homepage post/page list |
 | `.post-meta` | Post date and tags row |
+| `.site-wrapper` | Flex container for sidebar layouts |
+| `.sidebar` | Sidebar nav panel (left/right nav styles) |
+| `.site-content` | Content + footer column in sidebar layouts |
 
 ## CLI Reference
 
@@ -220,7 +242,7 @@ Scaffold creates:
 
 ```
 _site/
-├── index.html                      # homepage — posts only, sorted by date
+├── index.html                      # homepage — content filtered by index.show (default: posts by date)
 ├── 404.html                        # error pages (also 403.html, 500.html)
 ├── assets/
 │   └── default.css                 # Terminal CSS dark theme

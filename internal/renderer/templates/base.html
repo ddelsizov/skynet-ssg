@@ -1,3 +1,5 @@
+{{$navStyle := or .Site.Nav.Style "top"}}
+{{if eq $navStyle "top"}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -12,8 +14,7 @@
             <div class="logo"><a href="/">{{.Site.Title}}</a></div>
             <nav class="terminal-menu">
                 <ul>
-                    <li><a href="/">home</a></li>
-                    <li><a href="/pages/about/">about</a></li>
+                    {{range .NavItems}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}
                 </ul>
             </nav>
         </header>
@@ -26,3 +27,34 @@
     </div>
 </body>
 </html>
+{{else}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{if .Page.Title}}{{.Page.Title}} — {{end}}{{.Site.Title}}</title>
+    <link rel="stylesheet" href="/assets/default.css">
+</head>
+<body class="terminal nav-{{$navStyle}}">
+    <div class="site-wrapper">
+        <aside class="sidebar">
+            <div class="logo"><a href="/">{{.Site.Title}}</a></div>
+            <nav>
+                <ul>
+                    {{range .NavItems}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}
+                </ul>
+            </nav>
+        </aside>
+        <div class="site-content">
+            <main class="container">
+                {{block "content" .}}{{end}}
+            </main>
+            <footer class="site-footer">
+                <p>Built with <a href="https://codeberg.org/ddelsizov/skynet-ssg">skynet-ssg</a> &mdash; Theme by <a href="https://terminalcss.xyz">Terminal CSS</a></p>
+            </footer>
+        </div>
+    </div>
+</body>
+</html>
+{{end}}

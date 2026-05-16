@@ -42,13 +42,23 @@ func NewSiteBuilder(p parser.Parser, r *renderer.HTMLRenderer, t watcher.ChangeT
 	return &SiteBuilder{parser: p, renderer: r, tracker: t}
 }
 
+// parsedPage pairs a parsed page with a flag indicating whether it needs to be
+// rendered (false for incremental builds where the file has not changed).
+type parsedPage struct {
+	page        *model.Page
+	needsRender bool
+}
+
 // Build walks SourceDir for *.yaml files, renders each to OutputDir, and generates index.html.
 func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	if err := os.MkdirAll(opts.OutputDir, 0755); err != nil {
 		return fmt.Errorf("builder: create output dir: %w", err)
 	}
 
-	var pages []*model.Page
+	// Pass 1: parse all content files. Collect every non-draft page so that
+	// nav items and the index can reference the full set. Mark which ones need
+	// rendering (changed files in an incremental build, all files in a full build).
+	var collected []parsedPage
 
 	err := filepath.WalkDir(opts.SourceDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -67,25 +77,13 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		default:
 		}
 
+		needsRender := true
 		if opts.Incremental && b.tracker != nil {
 			changed, err := b.tracker.HasChanged(path)
 			if err != nil {
 				return fmt.Errorf("builder: check changed %s: %w", path, err)
 			}
-			if !changed {
-				// Collect for index but skip re-rendering
-				page, err := b.parser.Parse(path)
-				if err != nil {
-					return fmt.Errorf("builder: parse %s: %w", path, err)
-				}
-				if err := b.fillDate(page, path); err != nil {
-					return err
-				}
-				if !page.Draft && page.Layout == "post" {
-					pages = append(pages, page)
-				}
-				return nil
-			}
+			needsRender = changed
 		}
 
 		page, err := b.parser.Parse(path)
@@ -96,27 +94,14 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 			return err
 		}
 
-		html, err := b.renderer.Render(page, opts.Config)
-		if err != nil {
-			return fmt.Errorf("builder: render %s: %w", path, err)
-		}
-
-		dest := filepath.Join(opts.OutputDir, page.OutputPath)
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-			return fmt.Errorf("builder: create dir for %s: %w", dest, err)
-		}
-		if err := os.WriteFile(dest, html, 0644); err != nil {
-			return fmt.Errorf("builder: write %s: %w", dest, err)
-		}
-
-		if b.tracker != nil {
+		if needsRender && b.tracker != nil {
 			if err := b.tracker.RecordBuilt(path); err != nil {
 				return fmt.Errorf("builder: record built %s: %w", path, err)
 			}
 		}
 
-		if !page.Draft && page.Layout == "post" {
-			pages = append(pages, page)
+		if !page.Draft {
+			collected = append(collected, parsedPage{page: page, needsRender: needsRender})
 		}
 		return nil
 	})
@@ -124,12 +109,64 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		return err
 	}
 
-	// Sort by date descending for index
-	sort.Slice(pages, func(i, j int) bool {
-		return pages[i].Date.After(pages[j].Date)
+	// Build slug→page index for non-post pages (used to resolve nav items).
+	pagesBySlug := make(map[string]*model.Page)
+	for _, pp := range collected {
+		if pp.page.Layout != "post" {
+			pagesBySlug[pp.page.Slug] = pp.page
+		}
+	}
+
+	// Resolve nav items from site.yaml nav.pages; home is always first.
+	navItems := []renderer.NavItem{{Title: "home", URL: "/"}}
+	for _, slug := range opts.Config.Nav.Pages {
+		if p, ok := pagesBySlug[slug]; ok {
+			navItems = append(navItems, renderer.NavItem{Title: p.Title, URL: p.URLPath})
+		}
+		// silently skip unknown slugs
+	}
+
+	// Pass 2: render pages that need it (all on full build; changed on incremental).
+	for _, pp := range collected {
+		if !pp.needsRender {
+			continue
+		}
+
+		html, err := b.renderer.Render(pp.page, opts.Config, navItems)
+		if err != nil {
+			return fmt.Errorf("builder: render %s: %w", pp.page.OutputPath, err)
+		}
+
+		dest := filepath.Join(opts.OutputDir, pp.page.OutputPath)
+		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+			return fmt.Errorf("builder: create dir for %s: %w", dest, err)
+		}
+		if err := os.WriteFile(dest, html, 0644); err != nil {
+			return fmt.Errorf("builder: write %s: %w", dest, err)
+		}
+	}
+
+	// Build sorted slices for the index.
+	// allPages: all non-draft pages sorted posts-by-date-desc first, then pages by title.
+	allPages := make([]*model.Page, 0, len(collected))
+	for _, pp := range collected {
+		allPages = append(allPages, pp.page)
+	}
+	sort.SliceStable(allPages, func(i, j int) bool {
+		pi, pj := allPages[i], allPages[j]
+		if pi.Layout == "post" && pj.Layout == "post" {
+			return pi.Date.After(pj.Date)
+		}
+		if pi.Layout == "post" {
+			return true
+		}
+		if pj.Layout == "post" {
+			return false
+		}
+		return pi.Title < pj.Title
 	})
 
-	indexHTML, err := b.renderer.RenderIndex(pages, opts.Config)
+	indexHTML, err := b.renderer.RenderIndex(allPages, opts.Config, navItems)
 	if err != nil {
 		return fmt.Errorf("builder: render index: %w", err)
 	}
@@ -151,7 +188,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		{500, "500.html", "500 — Server Error", "Something went wrong. Please try again later."},
 		{403, "403.html", "403 — Forbidden", "You do not have permission to access this page."},
 	} {
-		errHTML, err := b.renderer.RenderError(ep.code, ep.title, ep.message, opts.Config)
+		errHTML, err := b.renderer.RenderError(ep.code, ep.title, ep.message, opts.Config, nil)
 		if err != nil {
 			return fmt.Errorf("builder: render %s: %w", ep.file, err)
 		}

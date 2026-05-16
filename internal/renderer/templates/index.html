@@ -1,17 +1,31 @@
 {{define "content"}}
+{{$show := or .Site.Index.Show "posts"}}
 <section class="post-list">
-    <h1>Posts</h1>
+    <h1>{{if eq $show "pages"}}Pages{{else if eq $show "all"}}Posts &amp; Pages{{else}}Posts{{end}}</h1>
     {{if .Pages}}
     <ul>
         {{range .Pages}}
+        {{if eq $show "posts"}}{{if eq .Layout "post"}}
         <li>
             <a href="{{.URLPath}}">{{.Title}}</a>
-            <time datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</time>
+            {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</time>{{end}}
         </li>
+        {{end}}{{end}}
+        {{if eq $show "pages"}}{{if ne .Layout "post"}}
+        <li>
+            <a href="{{.URLPath}}">{{.Title}}</a>
+        </li>
+        {{end}}{{end}}
+        {{if eq $show "all"}}
+        <li>
+            <a href="{{.URLPath}}">{{.Title}}</a>
+            {{if not .Date.IsZero}}<time datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</time>{{end}}
+        </li>
+        {{end}}
         {{end}}
     </ul>
     {{else}}
-    <p>No posts yet.</p>
+    <p>No content yet.</p>
     {{end}}
 </section>
 {{end}}
