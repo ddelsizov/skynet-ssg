@@ -142,6 +142,61 @@ func TestSiteBuilder_DynamicDate_StableAcrossBuilds(t *testing.T) {
 	}
 }
 
+func TestSiteBuilder_NavItems_Resolved(t *testing.T) {
+	// Build with nav.pages: [about] and verify the output index.html contains
+	// an <a href> pointing to the about page URL.
+	outDir := t.TempDir()
+	b := newTestBuilder(t, outDir)
+
+	cfg := &config.SiteConfig{
+		Title: "Test Site",
+		Nav: config.NavConfig{
+			Style: "top",
+			Pages: []string{"about"},
+		},
+	}
+	opts := builder.BuildOptions{
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    cfg,
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(outDir, "index.html"))
+	if err != nil {
+		t.Fatalf("read index: %v", err)
+	}
+	html := string(data)
+
+	if !strings.Contains(html, "/pages/about/") {
+		t.Error("index.html nav missing about page link")
+	}
+}
+
+func TestSiteBuilder_NavItems_UnknownSlugSkipped(t *testing.T) {
+	// Unknown slug in nav.pages must not cause an error — it is silently skipped.
+	outDir := t.TempDir()
+	b := newTestBuilder(t, outDir)
+
+	cfg := &config.SiteConfig{
+		Title: "Test Site",
+		Nav: config.NavConfig{
+			Style: "top",
+			Pages: []string{"nonexistent-page"},
+		},
+	}
+	opts := builder.BuildOptions{
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    cfg,
+	}
+	if err := b.Build(context.Background(), opts); err != nil {
+		t.Errorf("Build returned error for unknown nav slug: %v", err)
+	}
+}
+
 func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	outDir := t.TempDir()
 	b := newTestBuilder(t, outDir)
