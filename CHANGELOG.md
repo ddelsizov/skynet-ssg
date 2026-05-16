@@ -2,6 +2,15 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.1.0] — 2026-05-16
+
+### Added
+- Configurable footer theme credit via `theme_credit` and `theme_credit_url` in `site.yaml`
+- Pre-built release binaries for linux/amd64, linux/arm64, darwin/amd64, darwin/arm64
+
+### Fixed
+- "Home" nav link now consistently capitalised to match page title casing
+
 ## [0.0.9] — 2026-05-16
 
 ### Added

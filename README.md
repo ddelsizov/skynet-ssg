@@ -15,13 +15,26 @@ Vibecoded with ☮️ & ♥️
 - Optional post dates — omit `date` and the build timestamp is assigned automatically and kept stable across rebuilds
 - Emoji shortcode support (`:rocket:` → 🚀) via goldmark-emoji — no JavaScript
 
-## Requirements
-
-- Go 1.21+
-
 ## Installation
 
-Clone and install to `~/.local/bin` (already on PATH for most Linux systems):
+### Pre-built binary (recommended)
+
+Download the binary for your platform from the [Releases page](https://codeberg.org/ddelsizov/skynet-ssg/releases), then install it:
+
+```sh
+# Linux / macOS — copy to a directory on your PATH
+cp skynet-ssg-linux-amd64 ~/.local/bin/skynet-ssg   # Linux amd64
+# cp skynet-ssg-linux-arm64 ~/.local/bin/skynet-ssg  # Linux arm64
+# cp skynet-ssg-darwin-arm64 ~/.local/bin/skynet-ssg # macOS Apple Silicon
+# cp skynet-ssg-darwin-amd64 ~/.local/bin/skynet-ssg # macOS Intel
+chmod +x ~/.local/bin/skynet-ssg
+```
+
+`~/.local/bin` is already on PATH for most Linux systems. On macOS you can use `/usr/local/bin` instead.
+
+### Build from source
+
+> **Note:** skynet-ssg is built and tested with **Go 1.25.9** only. Other versions may work but are not verified.
 
 ```sh
 git clone https://codeberg.org/ddelsizov/skynet-ssg
@@ -33,12 +46,6 @@ To install to a custom directory:
 
 ```sh
 INSTALL_DIR=/usr/local/bin bash install.sh
-```
-
-Or install directly with Go:
-
-```sh
-go install codeberg.org/ddelsizov/skynet-ssg/cmd/skynet-ssg@latest
 ```
 
 ## Quick Start
