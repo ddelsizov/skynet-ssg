@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.1.1] — 2026-05-16
+
+### Added
+- Image support: place files in `assets/` (or a subfolder) and reference them with standard Markdown image syntax (`![alt](/assets/photo.jpg)`); the builder copies the entire `assets/` tree to `_site/assets/` on every build
+
 ## [0.1.0] — 2026-05-16
 
 ### Added
