@@ -82,7 +82,7 @@ func TestHTMLRenderer_Render(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, err := r.Render(tt.page, cfg)
+			out, err := r.Render(tt.page, cfg, nil)
 			if err != nil {
 				t.Fatalf("Render: %v", err)
 			}
@@ -117,7 +117,7 @@ func TestHTMLRenderer_RenderError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.title, func(t *testing.T) {
-			out, err := r.RenderError(tt.code, tt.title, tt.message, cfg)
+			out, err := r.RenderError(tt.code, tt.title, tt.message, cfg, nil)
 			if err != nil {
 				t.Fatalf("RenderError: %v", err)
 			}
@@ -147,7 +147,7 @@ func TestHTMLRenderer_RenderIndex(t *testing.T) {
 			URLPath:     "/posts/post-two/",
 		},
 	}
-	out, err := r.RenderIndex(pages, cfg)
+	out, err := r.RenderIndex(pages, cfg, nil)
 	if err != nil {
 		t.Fatalf("RenderIndex: %v", err)
 	}
@@ -158,3 +158,4 @@ func TestHTMLRenderer_RenderIndex(t *testing.T) {
 		}
 	}
 }
+

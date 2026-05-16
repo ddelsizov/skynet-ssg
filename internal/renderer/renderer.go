@@ -24,16 +24,23 @@ type pageView struct {
 	ContentHTML template.HTML
 }
 
+// NavItem represents a single link in the site navigation bar.
+type NavItem struct {
+	Title string
+	URL   string
+}
+
 // TemplateData is passed to all HTML templates.
 type TemplateData struct {
-	Site  *config.SiteConfig
-	Page  *pageView
-	Pages []*model.Page // only used by the index template
+	Site     *config.SiteConfig
+	NavItems []NavItem
+	Page     *pageView
+	Pages    []*model.Page // only used by the index template
 }
 
 // Renderer defines the interface for rendering a single page.
 type Renderer interface {
-	Render(page *model.Page, cfg *config.SiteConfig) ([]byte, error)
+	Render(page *model.Page, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error)
 }
 
 // HTMLRenderer implements Renderer using html/template and goldmark.
@@ -91,7 +98,7 @@ func (r *HTMLRenderer) renderMarkdown(content string) (template.HTML, error) {
 
 // Render converts a Page to HTML bytes using the appropriate layout template.
 // It does not mutate the passed page.
-func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig) ([]byte, error) {
+func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
 	contentHTML, err := r.renderMarkdown(page.Content)
 	if err != nil {
 		return nil, fmt.Errorf("renderer: render page %q: %w", page.Title, err)
@@ -108,8 +115,9 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig) ([]byte,
 	}
 
 	data := TemplateData{
-		Site: cfg,
-		Page: &pageView{Page: page, ContentHTML: contentHTML},
+		Site:     cfg,
+		NavItems: navItems,
+		Page:     &pageView{Page: page, ContentHTML: contentHTML},
 	}
 
 	var buf bytes.Buffer
@@ -121,15 +129,16 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig) ([]byte,
 
 // RenderIndex renders the site index given an already-sorted list of pages.
 // The index is special-cased because it spans all pages, not one.
-func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig) ([]byte, error) {
+func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
 	tmpl, ok := r.layouts["index"]
 	if !ok {
 		return nil, fmt.Errorf("renderer: index layout not found")
 	}
 	data := TemplateData{
-		Site:  cfg,
-		Page:  &pageView{Page: &model.Page{}},
-		Pages: pages,
+		Site:     cfg,
+		NavItems: navItems,
+		Page:     &pageView{Page: &model.Page{}},
+		Pages:    pages,
 	}
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
@@ -140,14 +149,16 @@ func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig) 
 
 // RenderError renders an HTTP error page for the given status code.
 // title and message are internal constants, not user-supplied content.
-func (r *HTMLRenderer) RenderError(code int, title, message string, cfg *config.SiteConfig) ([]byte, error) {
+// navItems may be nil or empty — error pages intentionally show minimal navigation.
+func (r *HTMLRenderer) RenderError(code int, title, message string, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
 	tmpl, ok := r.layouts["error"]
 	if !ok {
 		return nil, fmt.Errorf("renderer: error layout not found")
 	}
 	// message is a hardcoded internal string — safe to wrap as template.HTML.
 	data := TemplateData{
-		Site: cfg,
+		Site:     cfg,
+		NavItems: navItems,
 		Page: &pageView{
 			Page:        &model.Page{FrontMatter: model.FrontMatter{Title: title}},
 			ContentHTML: template.HTML("<p>" + message + "</p>"), //nolint:gosec
