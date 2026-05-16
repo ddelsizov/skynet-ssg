@@ -123,6 +123,8 @@ nav:
     - contact
 index:
   show: posts       # posts (default) | pages | all
+theme_credit: ""              # override footer theme credit (see below)
+theme_credit_url: ""          # optional URL for the credit link
 ```
 
 **`nav.style`** controls where the navigation renders:
@@ -136,6 +138,13 @@ index:
 - `posts` (default) — only blog posts, sorted by date
 - `pages` — only pages (non-posts)
 - `all` — both posts and pages
+
+**`theme_credit`** overrides the "Theme by Terminal CSS" text in the footer:
+- omitted or empty (default) — shows "Theme by [Terminal CSS](https://terminalcss.xyz)"
+- any name — shows "Theme by &lt;name&gt;" (linked if `theme_credit_url` is also set)
+- `none` — hides the theme credit entirely
+
+**`theme_credit_url`** sets the URL for the theme credit link. Only used when `theme_credit` is a non-empty, non-`none` value.
 
 ### Draft Posts
 

@@ -22,7 +22,7 @@
             {{block "content" .}}{{end}}
         </main>
         <footer class="site-footer">
-            <p>Built with <a href="https://codeberg.org/ddelsizov/skynet-ssg">skynet-ssg</a> &mdash; Theme by <a href="https://terminalcss.xyz">Terminal CSS</a></p>
+            <p>Built with <a href="https://codeberg.org/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; Theme by {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
         </footer>
     </div>
 </body>
@@ -51,7 +51,7 @@
                 {{block "content" .}}{{end}}
             </main>
             <footer class="site-footer">
-                <p>Built with <a href="https://codeberg.org/ddelsizov/skynet-ssg">skynet-ssg</a> &mdash; Theme by <a href="https://terminalcss.xyz">Terminal CSS</a></p>
+                <p>Built with <a href="https://codeberg.org/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; Theme by {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
             </footer>
         </div>
     </div>
