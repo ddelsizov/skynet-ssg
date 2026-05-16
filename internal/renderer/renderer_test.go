@@ -131,6 +131,54 @@ func TestHTMLRenderer_RenderError(t *testing.T) {
 	}
 }
 
+func TestHTMLRenderer_RenderIndex_ShowFilter(t *testing.T) {
+	r, err := renderer.NewHTMLRenderer()
+	if err != nil {
+		t.Fatalf("NewHTMLRenderer: %v", err)
+	}
+
+	post := &model.Page{
+		FrontMatter: model.FrontMatter{Title: "My Post", Layout: "post", Date: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+		URLPath:     "/posts/my-post/",
+	}
+	page := &model.Page{
+		FrontMatter: model.FrontMatter{Title: "About Page", Layout: "page"},
+		URLPath:     "/pages/about/",
+	}
+	allPages := []*model.Page{post, page}
+
+	tests := []struct {
+		show     string
+		wantPost bool
+		wantPage bool
+	}{
+		{"posts", true, false},
+		{"pages", false, true},
+		{"all", true, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.show, func(t *testing.T) {
+			cfg := &config.SiteConfig{Title: "Test", Index: config.IndexConfig{Show: tt.show}}
+			out, err := r.RenderIndex(allPages, cfg, nil)
+			if err != nil {
+				t.Fatalf("RenderIndex: %v", err)
+			}
+			html := string(out)
+
+			hasPost := strings.Contains(html, "My Post")
+			hasPage := strings.Contains(html, "About Page")
+
+			if hasPost != tt.wantPost {
+				t.Errorf("show=%q: post visible=%v, want %v", tt.show, hasPost, tt.wantPost)
+			}
+			if hasPage != tt.wantPage {
+				t.Errorf("show=%q: page visible=%v, want %v", tt.show, hasPage, tt.wantPage)
+			}
+		})
+	}
+}
+
 func TestHTMLRenderer_RenderIndex(t *testing.T) {
 	r, err := renderer.NewHTMLRenderer()
 	if err != nil {
@@ -139,11 +187,11 @@ func TestHTMLRenderer_RenderIndex(t *testing.T) {
 	cfg := &config.SiteConfig{Title: "My Site"}
 	pages := []*model.Page{
 		{
-			FrontMatter: model.FrontMatter{Title: "Post One", Date: time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)},
+			FrontMatter: model.FrontMatter{Title: "Post One", Layout: "post", Date: time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)},
 			URLPath:     "/posts/post-one/",
 		},
 		{
-			FrontMatter: model.FrontMatter{Title: "Post Two", Date: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+			FrontMatter: model.FrontMatter{Title: "Post Two", Layout: "post", Date: time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
 			URLPath:     "/posts/post-two/",
 		},
 	}
