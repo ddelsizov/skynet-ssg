@@ -8,7 +8,7 @@ Vibecoded with ☮️ & ♥️
 
 - YAML source files with Markdown content
 - Full and incremental builds (SHA-256 change tracking)
-- Terminal CSS dark theme (embedded — no external dependencies at runtime)
+- Terminal CSS dark theme (embedded — no external dependencies at runtime); drop a `theme.css` in your source dir to override it
 - `build` and `init` CLI commands
 - XSS-safe HTML rendering via Go's `html/template`
 - Default error pages (404, 500, 403) generated on every build
@@ -120,11 +120,34 @@ content: |
 ```
 my-site/
 ├── site.yaml          # site configuration
+├── theme.css          # optional custom theme (overrides built-in Terminal CSS)
 ├── _posts/            # blog posts (layout: post)
 │   └── hello-world.yaml
 └── pages/             # static pages (layout: page)
     └── about.yaml
 ```
+
+## Custom Theme
+
+Place a `theme.css` file in your site's source directory and the builder will copy it to `_site/assets/default.css` instead of the built-in Terminal CSS dark theme. If the file is absent, the embedded Terminal CSS is used automatically — no configuration needed.
+
+```
+my-site/
+└── theme.css          # your custom stylesheet
+```
+
+If you write a theme from scratch, include styles for these selectors that the built-in templates depend on:
+
+| Selector | Purpose |
+|---|---|
+| `.site-header` | Page header wrapper |
+| `.site-footer` | Page footer |
+| `.terminal-nav` | Top navigation container |
+| `.terminal-menu` | Nav `<ul>` element |
+| `.logo` | Site title link in nav |
+| `.container` | Main content wrapper |
+| `.post-list` | Homepage post list |
+| `.post-meta` | Post date and tags row |
 
 ## CLI Reference
 
