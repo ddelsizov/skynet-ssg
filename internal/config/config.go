@@ -9,12 +9,25 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// NavConfig controls which pages appear in the navigation bar and how it is rendered.
+type NavConfig struct {
+	Style string   `yaml:"style"` // "top" | "left" | "right"; default "top"
+	Pages []string `yaml:"pages"` // ordered page slugs to show in nav; empty = home link only
+}
+
+// IndexConfig controls what content the homepage shows.
+type IndexConfig struct {
+	Show string `yaml:"show"` // "posts" | "pages" | "all"; default "posts"
+}
+
 // SiteConfig is the top-level site configuration. Loaded from site.yaml at the
 // root of SourceDir if present; otherwise zero-value defaults are used.
 type SiteConfig struct {
-	Title   string `yaml:"title"`
-	BaseURL string `yaml:"base_url"`
-	Author  string `yaml:"author"`
+	Title   string      `yaml:"title"`
+	BaseURL string      `yaml:"base_url"`
+	Author  string      `yaml:"author"`
+	Nav     NavConfig   `yaml:"nav"`
+	Index   IndexConfig `yaml:"index"`
 }
 
 // Load reads <sourceDir>/site.yaml. If the file does not exist, returns a zero-value SiteConfig (no error).
@@ -23,7 +36,9 @@ func Load(sourceDir string) (*SiteConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return &SiteConfig{}, nil
+			cfg := &SiteConfig{}
+			applyDefaults(cfg)
+			return cfg, nil
 		}
 		return nil, fmt.Errorf("config: read site.yaml: %w", err)
 	}
@@ -31,5 +46,16 @@ func Load(sourceDir string) (*SiteConfig, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("config: parse site.yaml: %w", err)
 	}
+	applyDefaults(&cfg)
 	return &cfg, nil
+}
+
+// applyDefaults fills in zero-value fields with their documented defaults.
+func applyDefaults(cfg *SiteConfig) {
+	if cfg.Nav.Style == "" {
+		cfg.Nav.Style = "top"
+	}
+	if cfg.Index.Show == "" {
+		cfg.Index.Show = "posts"
+	}
 }
