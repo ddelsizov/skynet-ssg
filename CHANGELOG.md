@@ -2,6 +2,14 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.0.8] — 2026-05-16
+
+### Added
+- Custom theme support: place `theme.css` in the site source directory to override the embedded Terminal CSS dark theme
+- Configurable navigation: `nav.style` in `site.yaml` sets top bar, left sidebar, or right sidebar layout
+- Configurable nav pages: `nav.pages` lists page slugs to show in the nav, in order
+- Configurable index content: `index.show` in `site.yaml` controls whether the homepage lists posts, pages, or all
+
 ## [0.0.7] — 2026-05-14
 
 ### Changed
