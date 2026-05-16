@@ -122,7 +122,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	// (yaml.v3 leaves it nil for a missing key vs. empty for an explicit []).
 	// In that case, show all non-draft, non-post pages so that existing sites
 	// don't silently lose their nav links after upgrading.
-	navItems := []renderer.NavItem{{Title: "home", URL: "/"}}
+	navItems := []renderer.NavItem{{Title: "Home", URL: "/"}}
 	if opts.Config.Nav.Pages == nil {
 		// No nav.pages key — show every non-post page, sorted by title.
 		type navPage struct {
