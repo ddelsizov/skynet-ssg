@@ -91,6 +91,23 @@ content: |
 
 Save to `pages/about.yaml`. Output: `_site/pages/about/index.html`
 
+### Subpages
+
+A page can be nested one level under another by setting `parent` to the parent page's slug:
+
+```yaml
+title: "My App"
+layout: page
+parent: projects
+content: |
+  Details about My App.
+```
+
+- The parent page (`projects`) must exist as its own page file.
+- URL: `/pages/projects/my-app/`
+- The parent page automatically lists its children in a "Subpages" section.
+- Only one level of nesting is supported.
+
 ### Site Configuration
 
 Create `site.yaml` in your source directory:
@@ -170,6 +187,8 @@ If you write a theme from scratch, include styles for these selectors that the b
 | `.site-wrapper` | Flex container for sidebar layouts |
 | `.sidebar` | Sidebar nav panel (left/right nav styles) |
 | `.site-content` | Content + footer column in sidebar layouts |
+| `.breadcrumb` | Breadcrumb nav on child pages |
+| `.subpages` | Subpages list section on parent pages |
 
 ## CLI Reference
 
