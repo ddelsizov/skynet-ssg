@@ -137,7 +137,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		return fmt.Errorf("builder: write index: %w", err)
 	}
 
-	if err := theme.Write(opts.OutputDir); err != nil {
+	if err := theme.Write(opts.SourceDir, opts.OutputDir); err != nil {
 		return fmt.Errorf("builder: write theme: %w", err)
 	}
 
