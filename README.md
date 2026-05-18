@@ -1,7 +1,5 @@
 # skynet-ssg
 
-Mirrored from Codeberg.
-
 A Jekyll-inspired static site generator written in Go. Write posts and pages in YAML, get a clean HTML website.
 
 Vibecoded with ☮️ & ♥️
@@ -21,7 +19,7 @@ Vibecoded with ☮️ & ♥️
 
 ### Pre-built binary (recommended)
 
-Download the binary for your platform from the [Releases page](https://github.com/ddelsizov/skynet-ssg/releases), then install it:
+Download the binary for your platform from the Releases page, then install it:
 
 ```sh
 # Linux / macOS — copy to a directory on your PATH
