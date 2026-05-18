@@ -1,5 +1,7 @@
 # skynet-ssg
 
+Mirrored from Codeberg.
+
 A Jekyll-inspired static site generator written in Go. Write posts and pages in YAML, get a clean HTML website.
 
 Vibecoded with ☮️ & ♥️
