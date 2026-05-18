@@ -21,7 +21,7 @@ Vibecoded with ☮️ & ♥️
 
 ### Pre-built binary (recommended)
 
-Download the binary for your platform from the [Releases page](https://codeberg.org/ddelsizov/skynet-ssg/releases), then install it:
+Download the binary for your platform from the [Releases page](https://github.com/ddelsizov/skynet-ssg/releases), then install it:
 
 ```sh
 # Linux / macOS — copy to a directory on your PATH
