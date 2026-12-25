@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -126,6 +128,66 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 		}
 	}
 	return page, nil
+}
+
+// AddDate adds a date field to the YAML file at path, which must not have one,
+// or fills in an empty one. The rest of the file stays as it is. If that cannot
+// be done safely, the file is left alone and an error says so.
+func AddDate(path string, date time.Time) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("parser: read %s: %w", path, err)
+	}
+	value := date.Format(time.RFC3339)
+	edited, ok := insertDate(data, value)
+	if ok { // read it back: only the date may differ
+		var before, after rawPage
+		ok = yaml.Unmarshal(data, &before) == nil && yaml.Unmarshal(edited, &after) == nil && after.Date.Equal(date)
+		before.Date, after.Date = time.Time{}, time.Time{}
+		ok = ok && reflect.DeepEqual(before, after)
+	}
+	if !ok {
+		return fmt.Errorf("parser: %s has no date and it could not be added; add this line yourself: date: %s", path, value)
+	}
+	if err := os.WriteFile(path, edited, 0644); err != nil {
+		return fmt.Errorf("parser: add date to %s: %w", path, err)
+	}
+	return nil
+}
+
+// insertDate returns data with the date set, on a line of its own.
+func insertDate(data []byte, value string) ([]byte, bool) {
+	var doc yaml.Node
+	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
+		return nil, false
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode || root.Style&yaml.FlowStyle != 0 || len(root.Content) == 0 {
+		return nil, false
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	keys := root.Content // key, value, key, value, ...
+	at := keys[0].Line - 1
+	for i := 0; i < len(keys); i += 2 {
+		line := keys[i].Line - 1
+		switch keys[i].Value {
+		case "date": // empty, or there would be nothing to add
+			before, rest, _ := strings.Cut(lines[line], ":")
+			rest = strings.TrimPrefix(strings.TrimLeft(rest, " \t"), keys[i+1].Value)
+			lines[line] = before + ": " + value + rest
+			return []byte(strings.Join(lines, "")), true
+		case "title": // the best place, if the title takes one line
+			if i+2 < len(keys) && keys[i+2].Line == keys[i].Line+1 {
+				at = line + 1
+			}
+		}
+	}
+	eol := "\n"
+	if strings.HasSuffix(lines[0], "\r\n") {
+		eol = "\r\n"
+	}
+	indent := strings.Repeat(" ", keys[0].Column-1)
+	return []byte(strings.Join(slices.Insert(lines, at, indent+"date: "+value+eol), "")), true
 }
 
 // escapeSlug escapes the characters that would end or change the path of a URL.

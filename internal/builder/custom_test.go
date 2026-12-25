@@ -37,7 +37,7 @@ func TestSiteBuilder_CustomTemplatesOrderAndFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r, nil)
+	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r)
 	cfg := &config.SiteConfig{Title: "T", BaseURL: "https://example.com"}
 	if err := b.Build(context.Background(), builder.BuildOptions{SourceDir: src, OutputDir: out, Config: cfg}); err != nil {
 		t.Fatal(err)

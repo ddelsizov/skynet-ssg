@@ -25,8 +25,8 @@ echo "==> asserting content"
 grep -q "Hello World" "$OUTDIR/posts/hello-world/index.html" || { echo "FAIL: title missing from post"; exit 1; }
 grep -q "My skynet-ssg Site" "$OUTDIR/index.html"            || { echo "FAIL: site title missing from index"; exit 1; }
 
-echo "==> incremental build (no-op)"
-"$BINARY" build --incremental --output "$OUTDIR" "$TESTDATA"
+echo "==> second build"
+"$BINARY" build --output "$OUTDIR" "$TESTDATA"
 
 echo "==> race detector"
 go test -race ./...

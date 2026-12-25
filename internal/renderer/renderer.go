@@ -2,7 +2,6 @@ package renderer
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
@@ -71,9 +70,6 @@ type HTMLRenderer struct {
 	Pages        []*model.Page
 	Tags         []*model.Tag
 	AssetVersion string
-
-	// TemplateHash changes when the source of any template changes.
-	TemplateHash string
 }
 
 // NewHTMLRenderer creates an HTMLRenderer with embedded templates.
@@ -98,7 +94,6 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 			}
 		}
 	}
-	hash := sha256.New()
 	// parse adds the named template file to t, custom before embedded.
 	parse := func(t *template.Template, name string) error {
 		var data []byte
@@ -111,7 +106,6 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(hash, "%s %d\n%s", name, len(data), data)
 		_, err = t.New(name + ".html").Parse(string(data))
 		return err
 	}
@@ -123,14 +117,11 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 	}
 
 	names := []string{"post", "page", "index", "error", "tag", "tags"}
-	embedded := len(names)
 	for name := range custom {
 		if name != "base" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
-
-	slices.Sort(names[embedded:]) // map order is random; the hash needs a fixed one
 
 	layouts := make(map[string]*template.Template)
 	for _, layout := range names {
@@ -146,9 +137,8 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 	}
 
 	return &HTMLRenderer{
-		layouts:      layouts,
-		TemplateHash: fmt.Sprintf("%x", hash.Sum(nil)),
-		md:           goldmark.New(goldmark.WithExtensions(emoji.Emoji)),
+		layouts: layouts,
+		md:      goldmark.New(goldmark.WithExtensions(emoji.Emoji)),
 	}, nil
 }
 

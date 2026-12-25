@@ -12,7 +12,6 @@ import (
 	"github.com/ddelsizov/skynet-ssg/internal/config"
 	"github.com/ddelsizov/skynet-ssg/internal/parser"
 	"github.com/ddelsizov/skynet-ssg/internal/renderer"
-	"github.com/ddelsizov/skynet-ssg/internal/watcher"
 )
 
 // version is set at build time via -ldflags "-X main.version=x.y.z"
@@ -42,7 +41,6 @@ func rootCmd() *cobra.Command {
 
 func buildCmd() *cobra.Command {
 	var outputDir string
-	var incremental bool
 
 	cmd := &cobra.Command{
 		Use:   "build [source-dir]",
@@ -67,20 +65,15 @@ func buildCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("init renderer: %w", err)
 			}
-			tracker, err := watcher.NewHashTracker(outputDir)
-			if err != nil {
-				return fmt.Errorf("init tracker: %w", err)
-			}
 
-			b := builder.NewSiteBuilder(p, r, tracker)
+			b := builder.NewSiteBuilder(p, r)
 			opts := builder.BuildOptions{
-				SourceDir:   sourceDir,
-				OutputDir:   outputDir,
-				Incremental: incremental,
-				Config:      cfg,
+				SourceDir: sourceDir,
+				OutputDir: outputDir,
+				Config:    cfg,
 			}
 
-			fmt.Fprintf(os.Stderr, "building %s → %s (incremental=%v)\n", sourceDir, outputDir, incremental)
+			fmt.Fprintf(os.Stderr, "building %s → %s\n", sourceDir, outputDir)
 			if err := b.Build(context.Background(), opts); err != nil {
 				return err
 			}
@@ -90,7 +83,6 @@ func buildCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&outputDir, "output", "o", "_site", "output directory")
-	cmd.Flags().BoolVarP(&incremental, "incremental", "i", false, "only rebuild changed files")
 
 	return cmd
 }

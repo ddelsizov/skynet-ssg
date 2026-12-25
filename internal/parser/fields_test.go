@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/ddelsizov/skynet-ssg/internal/model"
 	"github.com/ddelsizov/skynet-ssg/internal/parser"
@@ -58,5 +59,49 @@ func TestParse_URLReservedCharacters(t *testing.T) {
 	}
 	if page.URLPath != "/posts/c%23-100%25/" || page.OutputPath != filepath.Join("posts", "c#-100%", "index.html") {
 		t.Errorf("got %s, %s", page.URLPath, page.OutputPath)
+	}
+}
+
+func TestAddDate(t *testing.T) {
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	const d = "date: 2026-01-02T03:04:05Z"
+	for in, want := range map[string]string{
+		"---\ntitle: T\ncontent: |\n  x\n":       "---\ntitle: T\n" + d + "\ncontent: |\n  x\n",
+		"title: T\r\ncontent: x\r\n":             "title: T\r\n" + d + "\r\ncontent: x\r\n",
+		"content: x\ntitle: T":                   d + "\ncontent: x\ntitle: T",
+		"title: >\n  long\n  one\ncontent: x\n":  d + "\ntitle: >\n  long\n  one\ncontent: x\n",
+		"  title: T\n  content: x\n":             "  title: T\n  " + d + "\n  content: x\n",
+		"title: T\ndate:\ncontent: x\n":          "title: T\n" + d + "\ncontent: x\n",
+		"title: T\ndate: ~ # soon\ncontent: x\n": "title: T\n" + d + " # soon\ncontent: x\n",
+	} {
+		p := filepath.Join(t.TempDir(), "p.yaml")
+		if err := os.WriteFile(p, []byte(in), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := parser.AddDate(p, when); err != nil {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		got, _ := os.ReadFile(p)
+		if string(got) != want {
+			t.Errorf("%q:\n got %q\nwant %q", in, got, want)
+		}
+		page, err := parser.NewYAMLParser().Parse(p)
+		if err != nil || !page.Date.Equal(when) {
+			t.Errorf("%q: does not parse back: %v", in, err)
+		}
+	}
+
+	// A form it cannot edit safely is left alone and reported.
+	p := filepath.Join(t.TempDir(), "p.yaml")
+	const flow = "{title: T, content: x}\n"
+	if err := os.WriteFile(p, []byte(flow), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := parser.AddDate(p, when); err == nil {
+		t.Error("want an error for a flow mapping")
+	}
+	if got, _ := os.ReadFile(p); string(got) != flow {
+		t.Errorf("file changed: %s", got)
 	}
 }

@@ -26,23 +26,3 @@ func Load(sourceDir string) ([]byte, error) {
 
 // OutputPath is the theme CSS in the output directory, with forward slashes.
 const OutputPath = "assets/default.css"
-
-// Write copies the theme CSS to <outputDir>/assets/default.css.
-// If <sourceDir>/theme.css exists it is used; otherwise the embedded
-// Terminal CSS dark theme is written.
-func Write(sourceDir, outputDir string) error {
-	css, err := Load(sourceDir)
-	if err != nil {
-		return err
-	}
-
-	assetsDir := filepath.Join(outputDir, "assets")
-	if err := os.MkdirAll(assetsDir, 0755); err != nil {
-		return fmt.Errorf("theme: write: %w", err)
-	}
-	dest := filepath.Join(assetsDir, "default.css")
-	if err := os.WriteFile(dest, css, 0644); err != nil {
-		return fmt.Errorf("theme: write: %w", err)
-	}
-	return nil
-}
