@@ -38,6 +38,10 @@ type rawPage struct {
 	Draft   bool      `yaml:"draft"`
 	Parent  string    `yaml:"parent"`
 	Content string    `yaml:"content"`
+
+	Summary string         `yaml:"summary"`
+	Order   int            `yaml:"order"`
+	Params  map[string]any `yaml:"params"`
 }
 
 // Parse reads the YAML file at path and returns a *model.Page.
@@ -71,6 +75,10 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 			Tags:   raw.Tags,
 			Draft:  raw.Draft,
 			Parent: raw.Parent,
+
+			Summary: raw.Summary,
+			Order:   raw.Order,
+			Params:  raw.Params,
 		},
 		Content:    raw.Content,
 		SourcePath: path,

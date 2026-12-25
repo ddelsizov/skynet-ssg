@@ -11,21 +11,26 @@ import (
 //go:embed default.css
 var defaultCSS []byte
 
+// Load returns the theme CSS: <sourceDir>/theme.css if it exists, otherwise the
+// embedded Terminal CSS dark theme.
+func Load(sourceDir string) ([]byte, error) {
+	data, err := os.ReadFile(filepath.Join(sourceDir, "theme.css"))
+	if errors.Is(err, os.ErrNotExist) {
+		return defaultCSS, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("theme: load: %w", err)
+	}
+	return data, nil
+}
+
 // Write copies the theme CSS to <outputDir>/assets/default.css.
 // If <sourceDir>/theme.css exists it is used; otherwise the embedded
 // Terminal CSS dark theme is written.
 func Write(sourceDir, outputDir string) error {
-	var css []byte
-
-	userTheme := filepath.Join(sourceDir, "theme.css")
-	data, err := os.ReadFile(userTheme)
+	css, err := Load(sourceDir)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("theme: write: %w", err)
-		}
-		css = defaultCSS
-	} else {
-		css = data
+		return err
 	}
 
 	assetsDir := filepath.Join(outputDir, "assets")

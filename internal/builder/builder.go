@@ -2,6 +2,7 @@ package builder
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,12 +11,16 @@ import (
 	"time"
 
 	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
+	"codeberg.org/ddelsizov/skynet-ssg/internal/feed"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/parser"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/theme"
 	"codeberg.org/ddelsizov/skynet-ssg/internal/watcher"
 )
+
+// feedSize is the number of posts in feed.xml.
+const feedSize = 20
 
 // BuildOptions configures a site build.
 type BuildOptions struct {
@@ -165,14 +170,41 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		p.ParentPage = parent
 		parent.Children = append(parent.Children, p)
 	}
-	// Sort each parent's children alphabetically by title for stable output.
+	// Sort each parent's children by order and title for stable output.
 	for _, pp := range collected {
 		if len(pp.page.Children) > 1 {
 			sort.Slice(pp.page.Children, func(i, j int) bool {
-				return pp.page.Children[i].Title < pp.page.Children[j].Title
+				return pageLess(pp.page.Children[i], pp.page.Children[j])
 			})
 		}
 	}
+
+	// Build sorted slices for the index, the feed and custom templates.
+	// allPages: all non-draft pages sorted posts-by-date-desc first, then pages by order and title.
+	allPages := make([]*model.Page, 0, len(collected))
+	for _, pp := range collected {
+		allPages = append(allPages, pp.page)
+	}
+	sort.SliceStable(allPages, func(i, j int) bool {
+		pi, pj := allPages[i], allPages[j]
+		if pi.Layout == "post" && pj.Layout == "post" {
+			return pi.Date.After(pj.Date)
+		}
+		if pi.Layout == "post" {
+			return true
+		}
+		if pj.Layout == "post" {
+			return false
+		}
+		return pageLess(pi, pj)
+	})
+
+	css, err := theme.Load(opts.SourceDir)
+	if err != nil {
+		return fmt.Errorf("builder: %w", err)
+	}
+	b.renderer.Pages = allPages
+	b.renderer.AssetVersion = fmt.Sprintf("%x", sha256.Sum256(css))[:8]
 
 	// Pass 2: render pages that need it (all on full build; changed on incremental).
 	for _, pp := range collected {
@@ -194,32 +226,18 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
-	// Build sorted slices for the index.
-	// allPages: all non-draft pages sorted posts-by-date-desc first, then pages by title.
-	allPages := make([]*model.Page, 0, len(collected))
-	for _, pp := range collected {
-		allPages = append(allPages, pp.page)
-	}
-	sort.SliceStable(allPages, func(i, j int) bool {
-		pi, pj := allPages[i], allPages[j]
-		if pi.Layout == "post" && pj.Layout == "post" {
-			return pi.Date.After(pj.Date)
-		}
-		if pi.Layout == "post" {
-			return true
-		}
-		if pj.Layout == "post" {
-			return false
-		}
-		return pi.Title < pj.Title
-	})
-
 	indexHTML, err := b.renderer.RenderIndex(allPages, opts.Config, navItems)
 	if err != nil {
 		return fmt.Errorf("builder: render index: %w", err)
 	}
 	if err := os.WriteFile(filepath.Join(opts.OutputDir, "index.html"), indexHTML, 0644); err != nil {
 		return fmt.Errorf("builder: write index: %w", err)
+	}
+
+	if opts.Config.BaseURL != "" {
+		if err := b.writeFeed(allPages, opts); err != nil {
+			return err
+		}
 	}
 
 	if err := copyAssets(opts.SourceDir, opts.OutputDir); err != nil {
@@ -260,6 +278,40 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
+	return nil
+}
+
+// pageLess orders pages by their order field (pages without one come last), then by title.
+func pageLess(a, b *model.Page) bool {
+	if a.Order != b.Order {
+		if a.Order == 0 || b.Order == 0 {
+			return b.Order == 0
+		}
+		return a.Order < b.Order
+	}
+	return a.Title < b.Title
+}
+
+// writeFeed writes the newest posts to feed.xml. pages must be sorted.
+func (b *SiteBuilder) writeFeed(pages []*model.Page, opts BuildOptions) error {
+	var entries []feed.Entry
+	for _, p := range pages {
+		if p.Layout != "post" || len(entries) == feedSize {
+			break // posts come first
+		}
+		html, err := b.renderer.RenderMarkdown(p.Content)
+		if err != nil {
+			return fmt.Errorf("builder: feed: %w", err)
+		}
+		entries = append(entries, feed.Entry{Title: p.Title, URLPath: p.URLPath, Date: p.Date, Summary: p.Summary, HTML: html})
+	}
+	data, err := feed.Atom(opts.Config, entries)
+	if err != nil {
+		return fmt.Errorf("builder: feed: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(opts.OutputDir, "feed.xml"), data, 0644); err != nil {
+		return fmt.Errorf("builder: write feed: %w", err)
+	}
 	return nil
 }
 

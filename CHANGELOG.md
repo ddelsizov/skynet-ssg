@@ -2,6 +2,17 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.2.0] — 2026-12-25
+
+### Added
+- Custom templates: `*.html` files in `templates/` replace the built-in ones; a new name adds a layout
+- `summary`, `order` and `params` fields on posts and pages
+- All pages, and a version of the theme for cache-safe links, are available in every template
+- Atom feed of the 20 newest posts in `feed.xml` when `base_url` is set
+
+### Changed
+- Pages and subpages with an `order` come before the others, which stay sorted by title
+
 ## [0.1.1] — 2026-05-16
 
 ### Added

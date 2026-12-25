@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -59,7 +60,7 @@ func buildCmd() *cobra.Command {
 			}
 
 			p := parser.NewYAMLParser()
-			r, err := renderer.NewHTMLRenderer()
+			r, err := renderer.NewHTMLRendererFromDir(filepath.Join(sourceDir, "templates"))
 			if err != nil {
 				return fmt.Errorf("init renderer: %w", err)
 			}

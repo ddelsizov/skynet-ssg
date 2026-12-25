@@ -10,6 +10,10 @@ type FrontMatter struct {
 	Tags   []string  `yaml:"tags"`
 	Draft  bool      `yaml:"draft"`
 	Parent string    `yaml:"parent"` // parent page slug; one level only
+
+	Summary string         `yaml:"summary"` // one or two sentences for lists, the feed and custom templates
+	Order   int            `yaml:"order"`   // position among pages, 1 first; pages without one follow by title
+	Params  map[string]any `yaml:"params"`  // free-form values for custom templates
 }
 
 // Page is a fully-loaded source unit with derived render/output fields.

@@ -225,6 +225,35 @@ If you write a theme from scratch, include styles for these selectors that the b
 | `.breadcrumb` | Breadcrumb nav on child pages |
 | `.subpages` | Subpages list section on parent pages |
 
+## Custom Templates
+
+Put `*.html` files in `templates/` in your site's source directory. A file named like a built-in template (`base.html`, `index.html`, `page.html`, `post.html`, `error.html`) replaces it. Any other name adds a layout: pages with `layout: lab` use `templates/lab.html`.
+
+Templates use Go's [html/template](https://pkg.go.dev/html/template). `base.html` is the frame of every page; the others fill it with `{{define "content"}}...{{end}}`. They receive:
+
+| Value | Content |
+|---|---|
+| `.Site` | `site.yaml`, for example `.Site.Title` |
+| `.NavItems` | `.Title` and `.URL` of each link in the navigation |
+| `.Page` | the page: `.Title`, `.Date`, `.Tags`, `.Summary`, `.Params`, `.ContentHTML`, `.URLPath`, `.Children`, `.ParentPage` |
+| `.Pages` | all posts, newest first, then all pages by `order` and title |
+| `.AssetVersion` | changes with the theme: `/assets/default.css?v={{.AssetVersion}}` |
+
+Three optional fields on posts and pages help here:
+
+```yaml
+summary: "One or two sentences for lists and the feed."
+order: 1            # pages only: position in lists, before pages without one
+params:             # anything your templates need, as .Page.Params.repo
+  repo: https://example.com/repo
+```
+
+With `--incremental`, a page that lists other pages is only rebuilt when its own file changes. Use a full build when you publish.
+
+## Feed
+
+When `base_url` is set in `site.yaml`, the 20 newest posts are written to `feed.xml` (Atom).
+
 ## CLI Reference
 
 ```

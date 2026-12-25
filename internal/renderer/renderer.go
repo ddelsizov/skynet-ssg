@@ -3,8 +3,13 @@ package renderer
 import (
 	"bytes"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
@@ -35,7 +40,9 @@ type TemplateData struct {
 	Site     *config.SiteConfig
 	NavItems []NavItem
 	Page     *pageView
-	Pages    []*model.Page // only used by the index template
+	Pages    []*model.Page // all pages: posts newest first, then pages by order and title
+
+	AssetVersion string // changes when the theme changes; for links such as default.css?v=...
 }
 
 // Renderer defines the interface for rendering a single page.
@@ -55,25 +62,70 @@ type Renderer interface {
 type HTMLRenderer struct {
 	layouts map[string]*template.Template // keyed by layout name (e.g. "post", "page", "index")
 	md      goldmark.Markdown
+
+	// Site-wide values handed to every template. The builder sets them before
+	// it renders the first page.
+	Pages        []*model.Page
+	AssetVersion string
 }
 
 // NewHTMLRenderer creates an HTMLRenderer with embedded templates.
 func NewHTMLRenderer() (*HTMLRenderer, error) {
+	return NewHTMLRendererFromDir("")
+}
+
+// NewHTMLRendererFromDir creates an HTMLRenderer that prefers the *.html files
+// in dir over the embedded templates of the same name. A file with a new name
+// adds a layout: lab.html is used by pages with "layout: lab". An empty or
+// missing dir means embedded templates only.
+func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
+	custom := make(map[string]string) // layout name → file
+	if dir != "" {
+		entries, err := os.ReadDir(dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("renderer: read templates: %w", err)
+		}
+		for _, e := range entries {
+			if name, ok := strings.CutSuffix(e.Name(), ".html"); ok && !e.IsDir() {
+				custom[name] = filepath.Join(dir, e.Name())
+			}
+		}
+	}
+	// parse adds the named template file to t, custom before embedded.
+	parse := func(t *template.Template, name string) error {
+		if f, ok := custom[name]; ok {
+			data, err := os.ReadFile(f)
+			if err != nil {
+				return err
+			}
+			_, err = t.New(name + ".html").Parse(string(data))
+			return err
+		}
+		_, err := t.ParseFS(templateFiles, "templates/"+name+".html")
+		return err
+	}
+
 	// Parse the base template first — it is the shared skeleton.
-	base, err := template.New("base.html").ParseFS(templateFiles, "templates/base.html")
-	if err != nil {
+	base := template.New("")
+	if err := parse(base, "base"); err != nil {
 		return nil, fmt.Errorf("renderer: parse base template: %w", err)
 	}
 
+	names := []string{"post", "page", "index", "error"}
+	for name := range custom {
+		if name != "base" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+
 	layouts := make(map[string]*template.Template)
-	for _, layout := range []string{"post", "page", "index", "error"} {
+	for _, layout := range names {
 		// Clone the base so each layout gets its own isolated template set.
 		clone, err := base.Clone()
 		if err != nil {
 			return nil, fmt.Errorf("renderer: clone base for layout %q: %w", layout, err)
 		}
-		_, err = clone.ParseFS(templateFiles, "templates/"+layout+".html")
-		if err != nil {
+		if err := parse(clone, layout); err != nil {
 			return nil, fmt.Errorf("renderer: parse layout %q: %w", layout, err)
 		}
 		layouts[layout] = clone
@@ -94,6 +146,12 @@ func (r *HTMLRenderer) renderMarkdown(content string) (template.HTML, error) {
 	}
 	// goldmark output is trusted HTML — safe to wrap in template.HTML.
 	return template.HTML(buf.String()), nil //nolint:gosec
+}
+
+// RenderMarkdown converts Markdown to HTML, for uses outside a page such as the feed.
+func (r *HTMLRenderer) RenderMarkdown(content string) (string, error) {
+	html, err := r.renderMarkdown(content)
+	return string(html), err
 }
 
 // Render converts a Page to HTML bytes using the appropriate layout template.
@@ -118,6 +176,9 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig, navItems
 		Site:     cfg,
 		NavItems: navItems,
 		Page:     &pageView{Page: page, ContentHTML: contentHTML},
+		Pages:    r.Pages,
+
+		AssetVersion: r.AssetVersion,
 	}
 
 	var buf bytes.Buffer
@@ -139,6 +200,8 @@ func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, 
 		NavItems: navItems,
 		Page:     &pageView{Page: &model.Page{}},
 		Pages:    pages,
+
+		AssetVersion: r.AssetVersion,
 	}
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
@@ -163,6 +226,8 @@ func (r *HTMLRenderer) RenderError(code int, title, message string, cfg *config.
 			Page:        &model.Page{FrontMatter: model.FrontMatter{Title: title}},
 			ContentHTML: template.HTML("<p>" + message + "</p>"), //nolint:gosec
 		},
+		Pages:        r.Pages,
+		AssetVersion: r.AssetVersion,
 	}
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
