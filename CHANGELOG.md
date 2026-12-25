@@ -2,7 +2,7 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-25
 
 ### Added
 - Tag pages: every tag links to `/tags/<tag>/`, `/tags/` lists all tags, and `tags` in `nav.pages` adds it to the navigation
