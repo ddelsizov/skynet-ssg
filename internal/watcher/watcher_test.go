@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/watcher"
+	"github.com/ddelsizov/skynet-ssg/internal/watcher"
 )
 
 func TestHashTracker_FirstSeen(t *testing.T) {

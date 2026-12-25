@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/feed"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/parser"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/theme"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/watcher"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/feed"
+	"github.com/ddelsizov/skynet-ssg/internal/model"
+	"github.com/ddelsizov/skynet-ssg/internal/parser"
+	"github.com/ddelsizov/skynet-ssg/internal/renderer"
+	"github.com/ddelsizov/skynet-ssg/internal/theme"
+	"github.com/ddelsizov/skynet-ssg/internal/watcher"
 )
 
 // feedSize is the number of posts in feed.xml.

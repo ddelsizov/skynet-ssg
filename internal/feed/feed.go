@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
 )
 
 // Entry is one post in the feed. HTML may use links that start at the site root.

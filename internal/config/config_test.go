@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
 )
 
 func TestLoad_Defaults(t *testing.T) {

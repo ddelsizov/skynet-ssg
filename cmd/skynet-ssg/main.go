@@ -8,11 +8,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/builder"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/parser"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/watcher"
+	"github.com/ddelsizov/skynet-ssg/internal/builder"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/parser"
+	"github.com/ddelsizov/skynet-ssg/internal/renderer"
+	"github.com/ddelsizov/skynet-ssg/internal/watcher"
 )
 
 // version is set at build time via -ldflags "-X main.version=x.y.z"

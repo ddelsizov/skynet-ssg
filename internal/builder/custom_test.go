@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/builder"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/parser"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
+	"github.com/ddelsizov/skynet-ssg/internal/builder"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/parser"
+	"github.com/ddelsizov/skynet-ssg/internal/renderer"
 )
 
 func TestSiteBuilder_CustomTemplatesOrderAndFeed(t *testing.T) {

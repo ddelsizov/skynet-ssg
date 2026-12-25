@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/builder"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/parser"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/watcher"
+	"github.com/ddelsizov/skynet-ssg/internal/builder"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/parser"
+	"github.com/ddelsizov/skynet-ssg/internal/renderer"
+	"github.com/ddelsizov/skynet-ssg/internal/watcher"
 )
 
 func newTestBuilder(t *testing.T, outputDir string) *builder.SiteBuilder {

@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
+	"github.com/ddelsizov/skynet-ssg/internal/model"
 )
 
 // ErrMissingTitle is returned when a source file does not contain a title field.

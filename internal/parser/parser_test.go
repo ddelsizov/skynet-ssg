@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/parser"
+	"github.com/ddelsizov/skynet-ssg/internal/parser"
 )
 
 func TestYAMLParser_Parse(t *testing.T) {

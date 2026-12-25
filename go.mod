@@ -1,4 +1,4 @@
-module codeberg.org/ddelsizov/skynet-ssg
+module github.com/ddelsizov/skynet-ssg
 
 go 1.25.9
 

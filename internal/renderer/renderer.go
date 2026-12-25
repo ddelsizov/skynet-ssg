@@ -14,8 +14,8 @@ import (
 	"github.com/yuin/goldmark"
 	emoji "github.com/yuin/goldmark-emoji"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/model"
 )
 
 //go:embed templates/*.html

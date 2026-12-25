@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/ddelsizov/skynet-ssg/internal/config"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/model"
-	"codeberg.org/ddelsizov/skynet-ssg/internal/renderer"
+	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/model"
+	"github.com/ddelsizov/skynet-ssg/internal/renderer"
 )
 
 func writeTemplate(t *testing.T, dir, name, body string) {

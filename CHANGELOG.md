@@ -2,10 +2,14 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.2.1] — 2026-12-25
 
 ### Changed
 - The project now lives on GitHub: https://github.com/ddelsizov/skynet-ssg
+- The Go module is now `github.com/ddelsizov/skynet-ssg`
+
+### Fixed
+- The footer of the built-in theme and the sample "About" page link to GitHub
 
 ## [0.2.0] — 2026-12-25
 
