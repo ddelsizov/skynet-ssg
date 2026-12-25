@@ -17,11 +17,16 @@ type Entry struct {
 	Date    time.Time
 	Summary string
 	HTML    string
+	Tags    []string
 }
 
 type link struct {
 	Href string `xml:"href,attr"`
 	Rel  string `xml:"rel,attr,omitempty"`
+}
+
+type category struct {
+	Term string `xml:"term,attr"`
 }
 
 type text struct {
@@ -30,12 +35,13 @@ type text struct {
 }
 
 type atomEntry struct {
-	Title   string `xml:"title"`
-	ID      string `xml:"id"`
-	Link    link   `xml:"link"`
-	Updated string `xml:"updated"`
-	Summary string `xml:"summary,omitempty"`
-	Content *text  `xml:"content"`
+	Title      string     `xml:"title"`
+	ID         string     `xml:"id"`
+	Link       link       `xml:"link"`
+	Updated    string     `xml:"updated"`
+	Categories []category `xml:"category"`
+	Summary    string     `xml:"summary,omitempty"`
+	Content    *text      `xml:"content"`
 }
 
 type atomFeed struct {
@@ -66,15 +72,21 @@ func Atom(cfg *config.SiteConfig, entries []Entry) ([]byte, error) {
 		f.Updated = entries[0].Date.UTC().Format(time.RFC3339)
 	}
 	// Feed readers have no site root, so root links need the full address.
-	absolute := strings.NewReplacer(`="/`, `="`+base+`/`)
+	// Links that start with // already name a host.
+	absolute := strings.NewReplacer(`="//`, `="//`, `="/`, `="`+base+`/`)
 	for _, e := range entries {
+		var categories []category
+		for _, tag := range e.Tags {
+			categories = append(categories, category{Term: tag})
+		}
 		f.Entries = append(f.Entries, atomEntry{
-			Title:   e.Title,
-			ID:      base + e.URLPath,
-			Link:    link{Href: base + e.URLPath},
-			Updated: e.Date.UTC().Format(time.RFC3339),
-			Summary: e.Summary,
-			Content: &text{Type: "html", Body: absolute.Replace(e.HTML)},
+			Title:      e.Title,
+			ID:         base + e.URLPath,
+			Link:       link{Href: base + e.URLPath},
+			Updated:    e.Date.UTC().Format(time.RFC3339),
+			Categories: categories,
+			Summary:    e.Summary,
+			Content:    &text{Type: "html", Body: absolute.Replace(e.HTML)},
 		})
 	}
 	out, err := xml.MarshalIndent(f, "", "  ")

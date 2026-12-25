@@ -73,3 +73,32 @@ func TestHashTracker_FirstSeen_PersistsAcrossFlushAndReload(t *testing.T) {
 		t.Errorf("first-seen did not survive flush+reload: first=%v reloaded=%v", t1, t2)
 	}
 }
+
+func TestHashTracker_RecordBuiltKeepsFirstSeen(t *testing.T) {
+	out := t.TempDir()
+	// State as written by versions before 0.3: a map of files, and nothing else.
+	src := filepath.Join(t.TempDir(), "p.yaml")
+	if err := os.WriteFile(src, []byte("x"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"` + filepath.ToSlash(src) + `":{"path":"p","first_seen":"2020-01-02T03:04:05Z"}}`
+	if err := os.WriteFile(filepath.Join(out, ".ssg-state.json"), []byte(old), 0644); err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i := range 2 {
+		tr, err := watcher.NewHashTracker(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := tr.FirstSeen(filepath.ToSlash(src)); !got.Equal(want) {
+			t.Fatalf("load %d: first seen = %v, want %v", i, got, want)
+		}
+		if err := tr.RecordBuilt(filepath.ToSlash(src)); err != nil {
+			t.Fatal(err)
+		}
+		if err := tr.Flush(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

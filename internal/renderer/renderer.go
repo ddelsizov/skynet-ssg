@@ -2,6 +2,7 @@ package renderer
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
@@ -41,6 +42,8 @@ type TemplateData struct {
 	NavItems []NavItem
 	Page     *pageView
 	Pages    []*model.Page // all pages: posts newest first, then pages by order and title
+	Tags     []*model.Tag  // all tags by name
+	Tag      *model.Tag    // the tag that a tag page lists; nil on other pages
 
 	AssetVersion string // changes when the theme changes; for links such as default.css?v=...
 }
@@ -66,7 +69,11 @@ type HTMLRenderer struct {
 	// Site-wide values handed to every template. The builder sets them before
 	// it renders the first page.
 	Pages        []*model.Page
+	Tags         []*model.Tag
 	AssetVersion string
+
+	// TemplateHash changes when the source of any template changes.
+	TemplateHash string
 }
 
 // NewHTMLRenderer creates an HTMLRenderer with embedded templates.
@@ -91,32 +98,39 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 			}
 		}
 	}
+	hash := sha256.New()
 	// parse adds the named template file to t, custom before embedded.
 	parse := func(t *template.Template, name string) error {
+		var data []byte
+		var err error
 		if f, ok := custom[name]; ok {
-			data, err := os.ReadFile(f)
-			if err != nil {
-				return err
-			}
-			_, err = t.New(name + ".html").Parse(string(data))
+			data, err = os.ReadFile(f)
+		} else {
+			data, err = templateFiles.ReadFile("templates/" + name + ".html")
+		}
+		if err != nil {
 			return err
 		}
-		_, err := t.ParseFS(templateFiles, "templates/"+name+".html")
+		fmt.Fprintf(hash, "%s %d\n%s", name, len(data), data)
+		_, err = t.New(name + ".html").Parse(string(data))
 		return err
 	}
 
 	// Parse the base template first — it is the shared skeleton.
-	base := template.New("")
+	base := template.New("").Funcs(template.FuncMap{"tagURL": model.TagURL})
 	if err := parse(base, "base"); err != nil {
 		return nil, fmt.Errorf("renderer: parse base template: %w", err)
 	}
 
-	names := []string{"post", "page", "index", "error"}
+	names := []string{"post", "page", "index", "error", "tag", "tags"}
+	embedded := len(names)
 	for name := range custom {
 		if name != "base" && !slices.Contains(names, name) {
 			names = append(names, name)
 		}
 	}
+
+	slices.Sort(names[embedded:]) // map order is random; the hash needs a fixed one
 
 	layouts := make(map[string]*template.Template)
 	for _, layout := range names {
@@ -132,8 +146,9 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 	}
 
 	return &HTMLRenderer{
-		layouts: layouts,
-		md:      goldmark.New(goldmark.WithExtensions(emoji.Emoji)),
+		layouts:      layouts,
+		TemplateHash: fmt.Sprintf("%x", hash.Sum(nil)),
+		md:           goldmark.New(goldmark.WithExtensions(emoji.Emoji)),
 	}, nil
 }
 
@@ -177,6 +192,7 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig, navItems
 		NavItems: navItems,
 		Page:     &pageView{Page: page, ContentHTML: contentHTML},
 		Pages:    r.Pages,
+		Tags:     r.Tags,
 
 		AssetVersion: r.AssetVersion,
 	}
@@ -200,12 +216,37 @@ func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, 
 		NavItems: navItems,
 		Page:     &pageView{Page: &model.Page{}},
 		Pages:    pages,
+		Tags:     r.Tags,
 
 		AssetVersion: r.AssetVersion,
 	}
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
 		return nil, fmt.Errorf("renderer: execute index template: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// RenderTag renders the page that lists the pages of one tag, or the page that
+// lists all tags if tag is nil.
+func (r *HTMLRenderer) RenderTag(tag *model.Tag, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
+	layout, title := "tags", "Tags"
+	if tag != nil {
+		layout, title = "tag", "Tag: "+tag.Name
+	}
+	data := TemplateData{
+		Site:     cfg,
+		NavItems: navItems,
+		Page:     &pageView{Page: &model.Page{FrontMatter: model.FrontMatter{Title: title}}},
+		Pages:    r.Pages,
+		Tags:     r.Tags,
+		Tag:      tag,
+
+		AssetVersion: r.AssetVersion,
+	}
+	var buf bytes.Buffer
+	if err := r.layouts[layout].ExecuteTemplate(&buf, "base.html", data); err != nil {
+		return nil, fmt.Errorf("renderer: execute template %q: %w", layout+".html", err)
 	}
 	return buf.Bytes(), nil
 }
@@ -227,6 +268,7 @@ func (r *HTMLRenderer) RenderError(code int, title, message string, cfg *config.
 			ContentHTML: template.HTML("<p>" + message + "</p>"), //nolint:gosec
 		},
 		Pages:        r.Pages,
+		Tags:         r.Tags,
 		AssetVersion: r.AssetVersion,
 	}
 	var buf bytes.Buffer

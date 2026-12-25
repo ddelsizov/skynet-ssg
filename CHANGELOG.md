@@ -2,6 +2,28 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Added
+- Tag pages: every tag links to `/tags/<tag>/`, `/tags/` lists all tags, and `tags` in `nav.pages` adds it to the navigation
+- Pages show their tags too, and feed entries carry them as categories
+- `tags` also accepts one string with commas
+- `.Tags`, `.Tag` and `tagURL` in custom templates
+
+### Changed
+- The built-in templates link the theme with its version, so browsers load a changed theme at once
+- Two source files with the same output address are now an error; before, one silently replaced the other
+- `parent` must be a plain slug; before, `../` could write outside the output directory
+- A failed build prints its error once, without the usage text
+
+### Fixed
+- Posts that were deleted or set to draft stayed online; builds now remove files they no longer produce. Files left behind by earlier versions are not known to the builder: delete the output directory once after upgrading
+- Posts without a `date` got a new date on every build
+- `--incremental` missed changes to `site.yaml`, templates, the theme and other pages
+- YAML files in `assets/`, `templates/` and hidden directories broke the build
+- Links to files with `#`, `%` or `?` in the name were broken
+- `//host/...` links were broken in the feed
+
 ## [0.2.1] — 2026-12-25
 
 ### Changed

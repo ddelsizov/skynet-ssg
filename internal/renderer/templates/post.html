@@ -5,7 +5,7 @@
         <time datetime="{{.Page.Date.Format "2006-01-02"}}">{{.Page.Date.Format "January 2, 2006"}}</time>
         {{if .Page.Tags}}
         <ul class="tags">
-            {{range .Page.Tags}}<li>{{.}}</li>{{end}}
+            {{range .Page.Tags}}<li><a href="{{tagURL .}}">{{.}}</a></li>{{end}}
         </ul>
         {{end}}
     </header>

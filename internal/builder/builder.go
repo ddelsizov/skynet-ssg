@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -54,11 +56,125 @@ type parsedPage struct {
 	needsRender bool
 }
 
+// outputs writes files below a directory and remembers their paths.
+type outputs struct {
+	dir   string
+	paths map[string]bool // relative to dir, with forward slashes
+}
+
+func (o *outputs) add(rel string) { o.paths[filepath.ToSlash(rel)] = true }
+
+func (o *outputs) write(rel string, data []byte) error {
+	dest := filepath.Join(o.dir, rel)
+	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		return fmt.Errorf("builder: create dir for %s: %w", dest, err)
+	}
+	if err := os.WriteFile(dest, data, 0644); err != nil {
+		return fmt.Errorf("builder: write %s: %w", dest, err)
+	}
+	o.add(rel)
+	return nil
+}
+
+// removeStale deletes the files of the previous build that this build did not
+// produce, such as those of a deleted or drafted post, and the directories
+// that this leaves empty. It never touches files that the builder did not write.
+func (o *outputs) removeStale(previous []string) error {
+	var current []os.FileInfo // loaded on first use
+	for _, rel := range previous {
+		local := filepath.FromSlash(rel)
+		if o.paths[rel] || !filepath.IsLocal(local) {
+			continue
+		}
+		path := filepath.Join(o.dir, local)
+		info, err := os.Lstat(path)
+		if err != nil || info.IsDir() {
+			continue // already gone, or replaced by something else
+		}
+		// On a case-insensitive file system Photo.jpg and photo.jpg are one file.
+		if current == nil {
+			for p := range o.paths {
+				if fi, err := os.Lstat(filepath.Join(o.dir, filepath.FromSlash(p))); err == nil {
+					current = append(current, fi)
+				}
+			}
+		}
+		if slices.ContainsFunc(current, func(fi os.FileInfo) bool { return os.SameFile(fi, info) }) {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("builder: remove stale file: %w", err)
+		}
+		for dir := filepath.Dir(local); dir != "."; dir = filepath.Dir(dir) {
+			if os.Remove(filepath.Join(o.dir, dir)) != nil {
+				break // not empty
+			}
+		}
+	}
+	return nil
+}
+
+// skipDir reports whether the directory at path holds no pages: the output,
+// assets and templates directories, and hidden ones such as .git.
+func skipDir(path string, opts BuildOptions) bool {
+	rel, err := filepath.Rel(opts.SourceDir, path)
+	if err != nil || rel == "." {
+		return false
+	}
+	if rel == "assets" || rel == "templates" || strings.HasPrefix(filepath.Base(path), ".") {
+		return true
+	}
+	src, err1 := filepath.Abs(path)
+	out, err2 := filepath.Abs(opts.OutputDir)
+	return err1 == nil && err2 == nil && src == out
+}
+
+// collectTags groups pages by tag, sorted by name. pages must be sorted.
+func collectTags(pages []*model.Page) []*model.Tag {
+	bySlug := make(map[string]*model.Tag)
+	var tags []*model.Tag
+	for _, p := range pages {
+		for _, name := range p.Tags {
+			slug := model.TagSlug(name)
+			tag, ok := bySlug[slug]
+			if !ok {
+				tag = &model.Tag{Name: name, Slug: slug, URLPath: model.TagURL(name)}
+				bySlug[slug] = tag
+				tags = append(tags, tag)
+			}
+			tag.Pages = append(tag.Pages, p)
+		}
+	}
+	sort.Slice(tags, func(i, j int) bool {
+		a, b := strings.ToLower(tags[i].Name), strings.ToLower(tags[j].Name)
+		if a != b {
+			return a < b
+		}
+		return tags[i].Slug < tags[j].Slug
+	})
+	return tags
+}
+
+// fingerprint hashes what any page may show besides its own content: the site
+// configuration, the templates, the theme and the fields of all pages. When it
+// changes, an incremental build renders every page.
+func (b *SiteBuilder) fingerprint(cfg *config.SiteConfig, pages []*model.Page) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%#v\n%s\n%s\n", *cfg, b.renderer.TemplateHash, b.renderer.AssetVersion)
+	for _, p := range pages {
+		fmt.Fprintf(h, "%q %+v\n", p.URLPath, p.FrontMatter)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
 // Build walks SourceDir for *.yaml files, renders each to OutputDir, and generates index.html.
 func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	if err := os.MkdirAll(opts.OutputDir, 0755); err != nil {
 		return fmt.Errorf("builder: create output dir: %w", err)
 	}
+
+	out := &outputs{dir: opts.OutputDir, paths: make(map[string]bool)}
+	sources := make(map[string]string) // output path → source file
 
 	// Pass 1: parse all content files. Collect every non-draft page so that
 	// nav items and the index can reference the full set. Mark which ones need
@@ -68,6 +184,9 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	err := filepath.WalkDir(opts.SourceDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() && skipDir(path, opts) {
+			return filepath.SkipDir
 		}
 		if d.IsDir() || !strings.HasSuffix(path, ".yaml") {
 			return nil
@@ -106,6 +225,10 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 
 		if !page.Draft {
+			if other, ok := sources[page.OutputPath]; ok {
+				return fmt.Errorf("builder: %s and %s would both be written to %s; rename one of them", other, path, page.OutputPath)
+			}
+			sources[page.OutputPath] = path
 			collected = append(collected, parsedPage{page: page, needsRender: needsRender})
 		}
 		return nil
@@ -121,6 +244,27 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 			pagesBySlug[pp.page.Slug] = pp.page
 		}
 	}
+
+	// Build sorted slices for the index, the feed and custom templates.
+	// allPages: all non-draft pages sorted posts-by-date-desc first, then pages by order and title.
+	allPages := make([]*model.Page, 0, len(collected))
+	for _, pp := range collected {
+		allPages = append(allPages, pp.page)
+	}
+	sort.SliceStable(allPages, func(i, j int) bool {
+		pi, pj := allPages[i], allPages[j]
+		if pi.Layout == "post" && pj.Layout == "post" {
+			return pi.Date.After(pj.Date)
+		}
+		if pi.Layout == "post" {
+			return true
+		}
+		if pj.Layout == "post" {
+			return false
+		}
+		return pageLess(pi, pj)
+	})
+	tags := collectTags(allPages)
 
 	// Resolve nav items from site.yaml nav.pages; home is always first.
 	// Backward-compat: if nav.pages is absent from site.yaml the slice is nil
@@ -151,6 +295,8 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		for _, slug := range opts.Config.Nav.Pages {
 			if p, ok := pagesBySlug[slug]; ok {
 				navItems = append(navItems, renderer.NavItem{Title: p.Title, URL: p.URLPath})
+			} else if slug == "tags" && len(tags) > 0 {
+				navItems = append(navItems, renderer.NavItem{Title: "Tags", URL: "/tags/"})
 			}
 			// silently skip unknown slugs
 		}
@@ -179,50 +325,55 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
-	// Build sorted slices for the index, the feed and custom templates.
-	// allPages: all non-draft pages sorted posts-by-date-desc first, then pages by order and title.
-	allPages := make([]*model.Page, 0, len(collected))
-	for _, pp := range collected {
-		allPages = append(allPages, pp.page)
-	}
-	sort.SliceStable(allPages, func(i, j int) bool {
-		pi, pj := allPages[i], allPages[j]
-		if pi.Layout == "post" && pj.Layout == "post" {
-			return pi.Date.After(pj.Date)
-		}
-		if pi.Layout == "post" {
-			return true
-		}
-		if pj.Layout == "post" {
-			return false
-		}
-		return pageLess(pi, pj)
-	})
-
 	css, err := theme.Load(opts.SourceDir)
 	if err != nil {
 		return fmt.Errorf("builder: %w", err)
 	}
 	b.renderer.Pages = allPages
+	b.renderer.Tags = tags
 	b.renderer.AssetVersion = fmt.Sprintf("%x", sha256.Sum256(css))[:8]
+
+	renderAll := !opts.Incremental
+	if b.tracker != nil {
+		fp := b.fingerprint(opts.Config, allPages)
+		renderAll = renderAll || fp != b.tracker.Fingerprint()
+		b.tracker.SetFingerprint(fp)
+	}
 
 	// Pass 2: render pages that need it (all on full build; changed on incremental).
 	for _, pp := range collected {
-		if !pp.needsRender {
-			continue
+		if !renderAll && !pp.needsRender {
+			if _, err := os.Stat(filepath.Join(opts.OutputDir, pp.page.OutputPath)); err == nil {
+				out.add(pp.page.OutputPath)
+				continue
+			}
 		}
 
 		html, err := b.renderer.Render(pp.page, opts.Config, navItems)
 		if err != nil {
 			return fmt.Errorf("builder: render %s: %w", pp.page.OutputPath, err)
 		}
-
-		dest := filepath.Join(opts.OutputDir, pp.page.OutputPath)
-		if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
-			return fmt.Errorf("builder: create dir for %s: %w", dest, err)
+		if err := out.write(pp.page.OutputPath, html); err != nil {
+			return err
 		}
-		if err := os.WriteFile(dest, html, 0644); err != nil {
-			return fmt.Errorf("builder: write %s: %w", dest, err)
+	}
+
+	if len(tags) > 0 {
+		html, err := b.renderer.RenderTag(nil, opts.Config, navItems)
+		if err != nil {
+			return fmt.Errorf("builder: render tags: %w", err)
+		}
+		if err := out.write(filepath.Join("tags", "index.html"), html); err != nil {
+			return err
+		}
+	}
+	for _, tag := range tags {
+		html, err := b.renderer.RenderTag(tag, opts.Config, navItems)
+		if err != nil {
+			return fmt.Errorf("builder: render tag %q: %w", tag.Name, err)
+		}
+		if err := out.write(filepath.Join("tags", tag.Slug, "index.html"), html); err != nil {
+			return err
 		}
 	}
 
@@ -230,23 +381,24 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	if err != nil {
 		return fmt.Errorf("builder: render index: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(opts.OutputDir, "index.html"), indexHTML, 0644); err != nil {
-		return fmt.Errorf("builder: write index: %w", err)
+	if err := out.write("index.html", indexHTML); err != nil {
+		return err
 	}
 
 	if opts.Config.BaseURL != "" {
-		if err := b.writeFeed(allPages, opts); err != nil {
+		if err := b.writeFeed(allPages, opts, out); err != nil {
 			return err
 		}
 	}
 
-	if err := copyAssets(opts.SourceDir, opts.OutputDir); err != nil {
+	if err := copyAssets(opts.SourceDir, out); err != nil {
 		return fmt.Errorf("builder: copy assets: %w", err)
 	}
 
 	if err := theme.Write(opts.SourceDir, opts.OutputDir); err != nil {
 		return fmt.Errorf("builder: write theme: %w", err)
 	}
+	out.add(theme.OutputPath)
 
 	for _, ep := range []struct {
 		code    int
@@ -262,17 +414,21 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		if err != nil {
 			return fmt.Errorf("builder: render %s: %w", ep.file, err)
 		}
-		if err := os.WriteFile(filepath.Join(opts.OutputDir, ep.file), errHTML, 0644); err != nil {
-			return fmt.Errorf("builder: write %s: %w", ep.file, err)
+		if err := out.write(ep.file, errHTML); err != nil {
+			return err
 		}
 	}
 
 	htaccess := "ErrorDocument 403 /403.html\nErrorDocument 404 /404.html\nErrorDocument 500 /500.html\n\n<Files \".ssg-state.json\">\n    Require all denied\n</Files>\n"
-	if err := os.WriteFile(filepath.Join(opts.OutputDir, ".htaccess"), []byte(htaccess), 0644); err != nil {
-		return fmt.Errorf("builder: write .htaccess: %w", err)
+	if err := out.write(".htaccess", []byte(htaccess)); err != nil {
+		return err
 	}
 
 	if b.tracker != nil {
+		if err := out.removeStale(b.tracker.Outputs()); err != nil {
+			return err
+		}
+		b.tracker.SetOutputs(slices.Sorted(maps.Keys(out.paths)))
 		if err := b.tracker.Flush(); err != nil {
 			return fmt.Errorf("builder: flush tracker: %w", err)
 		}
@@ -293,7 +449,7 @@ func pageLess(a, b *model.Page) bool {
 }
 
 // writeFeed writes the newest posts to feed.xml. pages must be sorted.
-func (b *SiteBuilder) writeFeed(pages []*model.Page, opts BuildOptions) error {
+func (b *SiteBuilder) writeFeed(pages []*model.Page, opts BuildOptions, out *outputs) error {
 	var entries []feed.Entry
 	for _, p := range pages {
 		if p.Layout != "post" || len(entries) == feedSize {
@@ -303,26 +459,19 @@ func (b *SiteBuilder) writeFeed(pages []*model.Page, opts BuildOptions) error {
 		if err != nil {
 			return fmt.Errorf("builder: feed: %w", err)
 		}
-		entries = append(entries, feed.Entry{Title: p.Title, URLPath: p.URLPath, Date: p.Date, Summary: p.Summary, HTML: html})
+		entries = append(entries, feed.Entry{Title: p.Title, URLPath: p.URLPath, Date: p.Date, Summary: p.Summary, HTML: html, Tags: p.Tags})
 	}
 	data, err := feed.Atom(opts.Config, entries)
 	if err != nil {
 		return fmt.Errorf("builder: feed: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(opts.OutputDir, "feed.xml"), data, 0644); err != nil {
-		return fmt.Errorf("builder: write feed: %w", err)
-	}
-	return nil
+	return out.write("feed.xml", data)
 }
 
-// fillDate assigns a stable date to pages that omit the date field.
-// If the tracker has a recorded first-seen time for the file it is used,
-// otherwise the current build time is used (not persisted, so it varies per build
-// when no tracker is available — the tracker is always present in normal use).
 // copyAssets copies every file under <sourceDir>/assets/ to <outputDir>/assets/,
 // preserving the directory tree. Missing source dir is silently ignored.
 // theme.Write runs after this and overwrites default.css with the correct theme.
-func copyAssets(sourceDir, outputDir string) error {
+func copyAssets(sourceDir string, out *outputs) error {
 	srcAssets := filepath.Join(sourceDir, "assets")
 	if _, err := os.Stat(srcAssets); os.IsNotExist(err) {
 		return nil
@@ -335,18 +484,22 @@ func copyAssets(sourceDir, outputDir string) error {
 		if err != nil {
 			return fmt.Errorf("builder: rel path %s: %w", path, err)
 		}
-		dest := filepath.Join(outputDir, "assets", rel)
+		rel = filepath.Join("assets", rel)
 		if d.IsDir() {
-			return os.MkdirAll(dest, 0755)
+			return os.MkdirAll(filepath.Join(out.dir, rel), 0755)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("builder: read asset %s: %w", path, err)
 		}
-		return os.WriteFile(dest, data, 0644)
+		return out.write(rel, data)
 	})
 }
 
+// fillDate assigns a stable date to pages that omit the date field.
+// If the tracker has a recorded first-seen time for the file it is used,
+// otherwise the current build time is used (not persisted, so it varies per build
+// when no tracker is available — the tracker is always present in normal use).
 func (b *SiteBuilder) fillDate(page *model.Page, path string) error {
 	if !page.Date.IsZero() {
 		return nil

@@ -30,6 +30,9 @@ func rootCmd() *cobra.Command {
 		Use:     "skynet-ssg",
 		Short:   "A Jekyll-like static site generator",
 		Version: version,
+
+		SilenceErrors: true, // main prints the error
+		SilenceUsage:  true, // a failed build is not a usage mistake
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(buildCmd())

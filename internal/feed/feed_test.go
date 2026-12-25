@@ -33,3 +33,14 @@ func TestAtom(t *testing.T) {
 		}
 	}
 }
+
+func TestAtom_ProtocolRelativeLinks(t *testing.T) {
+	out, err := feed.Atom(&config.SiteConfig{Title: "T", BaseURL: "https://e.com"},
+		[]feed.Entry{{Title: "A", URLPath: "/posts/a/", HTML: `<a href="//cdn.com/x">x</a><a href="/y">y</a>`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(out); !strings.Contains(s, "&#34;//cdn.com/x") || !strings.Contains(s, "https://e.com/y") {
+		t.Errorf("bad links: %s", s)
+	}
+}
