@@ -73,7 +73,12 @@ func Atom(cfg *config.SiteConfig, entries []Entry) ([]byte, error) {
 	}
 	// Feed readers have no site root, so root links need the full address.
 	// Links that start with // already name a host.
-	absolute := strings.NewReplacer(`="//`, `="//`, `="/`, `="`+base+`/`)
+	// Links that already start with the path of the site must not get it twice.
+	pairs := []string{`="//`, `="//`}
+	if prefix := cfg.PathPrefix(); prefix != "" {
+		pairs = append(pairs, `="`+prefix+`/`, `="`+base+`/`)
+	}
+	absolute := strings.NewReplacer(append(pairs, `="/`, `="`+base+`/`)...)
 	for _, e := range entries {
 		var categories []category
 		for _, tag := range e.Tags {

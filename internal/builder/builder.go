@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -29,6 +30,12 @@ type BuildOptions struct {
 	SourceDir string
 	OutputDir string
 	Config    *config.SiteConfig
+
+	// Preview leaves the source files alone: posts without a date show the
+	// current time instead of getting a date line.
+	Preview bool
+	// Log receives warnings and notes. Nil means standard error.
+	Log io.Writer
 }
 
 // Builder orchestrates a site build.
@@ -90,6 +97,13 @@ func collectTags(pages []*model.Page) []*model.Tag {
 
 // Build walks SourceDir for *.yaml files, renders each to OutputDir, and generates index.html.
 func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
+	if opts.Log == nil {
+		opts.Log = os.Stderr
+	}
+	warn := func(format string, args ...any) { fmt.Fprintf(opts.Log, "warning: "+format+"\n", args...) }
+	for _, w := range opts.Config.Warnings {
+		warn("site.yaml: %s", w)
+	}
 	if err := os.MkdirAll(opts.OutputDir, 0755); err != nil {
 		return fmt.Errorf("builder: create output dir: %w", err)
 	}
@@ -107,6 +121,9 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 		if d.IsDir() && skipDir(path, opts) {
 			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.HasSuffix(path, ".yml") {
+			warn("%s is ignored; rename it to .yaml", path)
 		}
 		if d.IsDir() || !strings.HasSuffix(path, ".yaml") {
 			return nil
@@ -126,6 +143,10 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 			return fmt.Errorf("builder: parse %s: %w", path, err)
 		}
 
+		for _, f := range page.UnknownFields {
+			warn("%s: %s is ignored", path, f)
+		}
+
 		if !page.Draft {
 			if other, ok := sources[page.OutputPath]; ok {
 				return fmt.Errorf("builder: %s and %s would both be written to %s; rename one of them", other, path, page.OutputPath)
@@ -143,7 +164,9 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	old := loadOldState(opts.OutputDir)
 	for _, p := range collected {
 		if p.Layout == "post" && p.Date.IsZero() {
-			if err := addDate(p, old); err != nil {
+			if opts.Preview {
+				p.Date = time.Now().UTC().Truncate(time.Second)
+			} else if err := addDate(p, old, opts.Log); err != nil {
 				return err
 			}
 		}
@@ -205,8 +228,9 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 				navItems = append(navItems, renderer.NavItem{Title: p.Title, URL: p.URLPath})
 			} else if slug == "tags" && len(tags) > 0 {
 				navItems = append(navItems, renderer.NavItem{Title: "Tags", URL: "/tags/"})
+			} else if slug != "tags" {
+				warn("site.yaml: nav.pages lists %q, but there is no such page", slug)
 			}
-			// silently skip unknown slugs
 		}
 	}
 
@@ -217,7 +241,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 		parent, ok := pagesBySlug[p.Parent]
 		if !ok {
-			fmt.Fprintf(os.Stderr, "builder: parent page %q not found for %q\n", p.Parent, p.Slug)
+			warn("%s: there is no page %q to be the parent", p.SourcePath, p.Parent)
 			continue
 		}
 		p.ParentPage = parent
@@ -275,12 +299,25 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	if err != nil {
 		return fmt.Errorf("builder: render index: %w", err)
 	}
-	if err := out.write("index.html", indexHTML); err != nil {
-		return err
+	for i, html := range indexHTML {
+		dir := filepath.FromSlash(strings.TrimPrefix(renderer.IndexURL(i+1), "/"))
+		if err := out.write(filepath.Join(dir, "index.html"), html); err != nil {
+			return err
+		}
 	}
 
 	if opts.Config.BaseURL != "" {
 		if err := b.writeFeed(allPages, opts, out); err != nil {
+			return err
+		}
+	}
+
+	if opts.Config.PublicURL("/") != "" {
+		data, err := sitemap(opts.Config, allPages, tags)
+		if err != nil {
+			return err
+		}
+		if err := out.write("sitemap.xml", data); err != nil {
 			return err
 		}
 	}
@@ -294,16 +331,15 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 	}
 
 	for _, ep := range []struct {
-		code    int
 		file    string
 		title   string
 		message string
 	}{
-		{404, "404.html", "404 — Not Found", "The page you requested could not be found."},
-		{500, "500.html", "500 — Server Error", "Something went wrong. Please try again later."},
-		{403, "403.html", "403 — Forbidden", "You do not have permission to access this page."},
+		{"404.html", "404 — Not Found", "The page you requested could not be found."},
+		{"500.html", "500 — Server Error", "Something went wrong. Please try again later."},
+		{"403.html", "403 — Forbidden", "You do not have permission to access this page."},
 	} {
-		errHTML, err := b.renderer.RenderError(ep.code, ep.title, ep.message, opts.Config, navItems)
+		errHTML, err := b.renderer.RenderError(ep.title, ep.message, opts.Config, navItems)
 		if err != nil {
 			return fmt.Errorf("builder: render %s: %w", ep.file, err)
 		}
@@ -312,7 +348,7 @@ func (b *SiteBuilder) Build(ctx context.Context, opts BuildOptions) error {
 		}
 	}
 
-	htaccess := "ErrorDocument 403 /403.html\nErrorDocument 404 /404.html\nErrorDocument 500 /500.html\n"
+	htaccess := strings.ReplaceAll("ErrorDocument 403 @/403.html\nErrorDocument 404 @/404.html\nErrorDocument 500 @/500.html\n", "@", opts.Config.PathPrefix())
 	if err := out.write(".htaccess", []byte(htaccess)); err != nil {
 		return err
 	}
@@ -412,7 +448,7 @@ func copyAssets(sourceDir string, out *outputs) error {
 
 // addDate writes a date into the source file of a post that has none: the one
 // an older version stored for it, or else the current time.
-func addDate(page *model.Page, old oldState) error {
+func addDate(page *model.Page, old oldState, log io.Writer) error {
 	date := old.Files[page.SourcePath].FirstSeen
 	if date.IsZero() {
 		date = time.Now()
@@ -422,6 +458,6 @@ func addDate(page *model.Page, old oldState) error {
 		return fmt.Errorf("builder: %w", err)
 	}
 	page.Date = date
-	fmt.Fprintf(os.Stderr, "added date %s to %s\n", date.Format(time.DateOnly), page.SourcePath)
+	fmt.Fprintf(log, "added date %s to %s\n", date.Format(time.DateOnly), page.SourcePath)
 	return nil
 }

@@ -27,4 +27,6 @@ type Page struct {
 	Slug        string  // derived from filename without extension
 	Children    []*Page // populated by builder, sorted by title; nil for non-parent pages
 	ParentPage  *Page   // populated by builder; nil for root pages
+
+	UnknownFields []string // descriptions of fields in the source that nothing reads
 }

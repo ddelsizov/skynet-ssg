@@ -60,7 +60,7 @@ func TestCustomBaseAndErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := r.RenderIndex(nil, &config.SiteConfig{}, nil)
-	if err != nil || !strings.HasPrefix(string(out), "MYBASE") {
+	if err != nil || !strings.HasPrefix(string(out[0]), "MYBASE") {
 		t.Errorf("custom base not used: %v %s", err, out)
 	}
 

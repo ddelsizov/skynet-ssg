@@ -1,6 +1,7 @@
 package builder_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -20,6 +21,7 @@ import (
 type site struct {
 	t        *testing.T
 	src, out string
+	log      bytes.Buffer // of all builds
 }
 
 func newSite(t *testing.T, files map[string]string) *site {
@@ -59,7 +61,7 @@ func (s *site) tryBuild() error {
 		s.t.Fatal(err)
 	}
 	return builder.NewSiteBuilder(parser.NewYAMLParser(), r).Build(context.Background(),
-		builder.BuildOptions{SourceDir: s.src, OutputDir: s.out, Config: cfg})
+		builder.BuildOptions{SourceDir: s.src, OutputDir: s.out, Config: cfg, Log: &s.log})
 }
 
 func (s *site) build() {

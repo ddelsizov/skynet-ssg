@@ -138,3 +138,23 @@ ul.tags li::before { content: "["; color: var(--secondary-color); position: stat
 .subpages ul li {
   margin-bottom: calc(var(--global-space) / 2);
 }
+
+/* Homepage list split into pages */
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--global-space);
+  margin-top: calc(var(--global-space) * 2);
+  color: var(--secondary-color);
+}
+
+/* Code highlighting. A custom theme can copy this part and change the colours. */
+.chroma { color: var(--font-color); }
+.chroma .c, .chroma .c1, .chroma .ch, .chroma .cm, .chroma .cp, .chroma .cpf, .chroma .cs, .chroma .gu { color: var(--secondary-color); }
+.chroma .k, .chroma .kc, .chroma .kd, .chroma .kp, .chroma .kr, .chroma .kt, .chroma .no { color: #66d9ef; }
+.chroma .kn, .chroma .nt, .chroma .o, .chroma .ow, .chroma .or, .chroma .gd { color: #ff6b9d; }
+.chroma .na, .chroma .nc, .chroma .nd, .chroma .ne, .chroma .nf, .chroma .fm, .chroma .nx, .chroma .gi { color: #a6e22e; }
+.chroma .s, .chroma .s1, .chroma .s2, .chroma .sa, .chroma .sb, .chroma .sc, .chroma .sd, .chroma .dl, .chroma .sh, .chroma .si, .chroma .sr, .chroma .ss, .chroma .sx, .chroma .ld { color: #e6db74; }
+.chroma .l, .chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il, .chroma .mo, .chroma .se { color: #b99aff; }
+.chroma .ge { font-style: italic; }
+.chroma .gs { font-weight: bold; }

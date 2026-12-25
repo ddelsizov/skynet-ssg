@@ -1,14 +1,23 @@
-{{$navStyle := or .Site.Nav.Style "top"}}
-{{if eq $navStyle "top"}}
-<!DOCTYPE html>
-<html lang="en">
-<head>
+{{define "builtin-head"}}<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{if .Page.Title}}{{.Page.Title}} — {{end}}{{.Site.Title}}</title>
     <link rel="stylesheet" href="/assets/default.css{{if .AssetVersion}}?v={{.AssetVersion}}{{end}}">
+    {{with or .Page.Summary .Site.Description}}<meta name="description" content="{{.}}">
+    <meta property="og:description" content="{{.}}">{{end}}
+    <meta property="og:title" content="{{or .Page.Title .Site.Title}}">
+    {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">
+    <meta property="og:url" content="{{.Canonical}}">{{end}}
     {{if .Site.BaseURL}}<link rel="alternate" type="application/atom+xml" href="/feed.xml" title="{{.Site.Title}}">{{end}}
-</head>
+</head>{{end}}
+{{define "builtin-footer"}}<footer class="site-footer">
+    <p>Built with <a href="https://github.com/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; Theme by {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
+</footer>{{end -}}
+<!DOCTYPE html>
+<html lang="{{or .Site.Language "en"}}">
+{{template "builtin-head" .}}
+{{$navStyle := or .Site.Nav.Style "top"}}
+{{if eq $navStyle "top"}}
 <body class="terminal">
     <div class="container">
         <header class="site-header terminal-nav">
@@ -22,22 +31,10 @@
         <main>
             {{block "content" .}}{{end}}
         </main>
-        <footer class="site-footer">
-            <p>Built with <a href="https://github.com/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; Theme by {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
-        </footer>
+        {{template "builtin-footer" .}}
     </div>
 </body>
-</html>
 {{else}}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{if .Page.Title}}{{.Page.Title}} — {{end}}{{.Site.Title}}</title>
-    <link rel="stylesheet" href="/assets/default.css{{if .AssetVersion}}?v={{.AssetVersion}}{{end}}">
-    {{if .Site.BaseURL}}<link rel="alternate" type="application/atom+xml" href="/feed.xml" title="{{.Site.Title}}">{{end}}
-</head>
 <body class="terminal nav-{{$navStyle}}">
     <div class="site-wrapper">
         <aside class="sidebar">
@@ -50,13 +47,11 @@
         </aside>
         <div class="site-content">
             <main class="container">
-                {{block "content" .}}{{end}}
+                {{template "content" .}}
             </main>
-            <footer class="site-footer">
-                <p>Built with <a href="https://github.com/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; Theme by {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
-            </footer>
+            {{template "builtin-footer" .}}
         </div>
     </div>
 </body>
-</html>
 {{end}}
+</html>

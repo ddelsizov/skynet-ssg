@@ -8,11 +8,11 @@ import (
 	"html/template"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark"
-	emoji "github.com/yuin/goldmark-emoji"
 
 	"github.com/ddelsizov/skynet-ssg/internal/config"
 	"github.com/ddelsizov/skynet-ssg/internal/model"
@@ -44,7 +44,18 @@ type TemplateData struct {
 	Tags     []*model.Tag  // all tags by name
 	Tag      *model.Tag    // the tag that a tag page lists; nil on other pages
 
+	Items []*model.Page // homepage: the entries to list, after index.show and index.per_page
+	Pager *Pager        // homepage: nil if all entries are on one page
+
+	Canonical string // full public address of this page; empty without a public base_url
+
 	AssetVersion string // changes when the theme changes; for links such as default.css?v=...
+}
+
+// Pager describes one page of the homepage list.
+type Pager struct {
+	Number, Total    int    // starting at 1
+	PrevURL, NextURL string // empty on the first and the last page
 }
 
 // Renderer defines the interface for rendering a single page.
@@ -138,7 +149,7 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 
 	return &HTMLRenderer{
 		layouts: layouts,
-		md:      goldmark.New(goldmark.WithExtensions(emoji.Emoji)),
+		md:      newMarkdown(),
 	}, nil
 }
 
@@ -172,98 +183,132 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig, navItems
 		layout = "page"
 	}
 
+	return r.execute(layout, page.URLPath, TemplateData{
+		Site:     cfg,
+		NavItems: navItems,
+		Page:     &pageView{Page: page, ContentHTML: contentHTML},
+	})
+}
+
+// execute fills in the site-wide values of data and runs the template of a
+// layout. urlPath is the address of the page, or empty if it has none.
+func (r *HTMLRenderer) execute(layout, urlPath string, data TemplateData) ([]byte, error) {
 	tmpl, ok := r.layouts[layout]
 	if !ok {
 		return nil, fmt.Errorf("renderer: unknown layout %q", layout)
 	}
-
-	data := TemplateData{
-		Site:     cfg,
-		NavItems: navItems,
-		Page:     &pageView{Page: page, ContentHTML: contentHTML},
-		Pages:    r.Pages,
-		Tags:     r.Tags,
-
-		AssetVersion: r.AssetVersion,
+	data.Pages, data.Tags, data.AssetVersion = r.Pages, r.Tags, r.AssetVersion
+	if urlPath != "" {
+		data.Canonical = data.Site.PublicURL(urlPath)
 	}
-
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
 		return nil, fmt.Errorf("renderer: execute template %q: %w", layout+".html", err)
 	}
-	return buf.Bytes(), nil
+	return addPrefix(buf.Bytes(), data.Site.PathPrefix()), nil
 }
 
-// RenderIndex renders the site index given an already-sorted list of pages.
-// The index is special-cased because it spans all pages, not one.
-func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
-	tmpl, ok := r.layouts["index"]
-	if !ok {
-		return nil, fmt.Errorf("renderer: index layout not found")
-	}
-	data := TemplateData{
-		Site:     cfg,
-		NavItems: navItems,
-		Page:     &pageView{Page: &model.Page{}},
-		Pages:    pages,
-		Tags:     r.Tags,
+// rootLink matches attributes that hold a link from the root of the site.
+var rootLink = regexp.MustCompile(`(\s(?:href|src|action|poster)=["'])(/[^"']*)`)
 
-		AssetVersion: r.AssetVersion,
+// addPrefix makes links from the root of the site work for a site below a path.
+// Doing this on the finished HTML covers templates and Markdown alike. Quotes in
+// text are escaped, so only attributes match.
+func addPrefix(html []byte, prefix string) []byte {
+	if prefix == "" {
+		return html
 	}
-	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
-		return nil, fmt.Errorf("renderer: execute index template: %w", err)
+	return rootLink.ReplaceAllFunc(html, func(m []byte) []byte {
+		i := bytes.IndexByte(m, '/')
+		link := string(m[i:])
+		if strings.HasPrefix(link, "//") || link == prefix || strings.HasPrefix(link, prefix+"/") {
+			return m
+		}
+		return []byte(string(m[:i]) + prefix + link)
+	})
+}
+
+// indexItems returns the pages that the homepage lists.
+func indexItems(pages []*model.Page, show string) []*model.Page {
+	if show == "all" {
+		return pages
 	}
-	return buf.Bytes(), nil
+	var items []*model.Page
+	for _, p := range pages {
+		if (p.Layout == "post") == (show != "pages") {
+			items = append(items, p)
+		}
+	}
+	return items
+}
+
+// IndexURL returns the URL path of page n of the homepage list.
+func IndexURL(n int) string {
+	if n <= 1 {
+		return "/"
+	}
+	return fmt.Sprintf("/page/%d/", n)
+}
+
+// RenderIndex renders the homepage from an already-sorted list of pages. The
+// result has one element per page of the list, and always at least one.
+func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, navItems []NavItem) ([][]byte, error) {
+	items := indexItems(pages, cfg.Index.Show)
+	total, size := 1, len(items)
+	if n := cfg.Index.PerPage; n > 0 && len(items) > n {
+		total, size = (len(items)+n-1)/n, n
+	}
+	var out [][]byte
+	for n := 1; n <= total; n++ {
+		data := TemplateData{
+			Site:     cfg,
+			NavItems: navItems,
+			Page:     &pageView{Page: &model.Page{}},
+			Items:    items[(n-1)*size : min(n*size, len(items))],
+		}
+		if total > 1 {
+			data.Pager = &Pager{Number: n, Total: total}
+			if n > 1 {
+				data.Pager.PrevURL = IndexURL(n - 1)
+			}
+			if n < total {
+				data.Pager.NextURL = IndexURL(n + 1)
+			}
+		}
+		html, err := r.execute("index", IndexURL(n), data)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, html)
+	}
+	return out, nil
 }
 
 // RenderTag renders the page that lists the pages of one tag, or the page that
 // lists all tags if tag is nil.
 func (r *HTMLRenderer) RenderTag(tag *model.Tag, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
-	layout, title := "tags", "Tags"
+	layout, title, urlPath := "tags", "Tags", "/tags/"
 	if tag != nil {
-		layout, title = "tag", "Tag: "+tag.Name
+		layout, title, urlPath = "tag", "Tag: "+tag.Name, tag.URLPath
 	}
-	data := TemplateData{
+	return r.execute(layout, urlPath, TemplateData{
 		Site:     cfg,
 		NavItems: navItems,
 		Page:     &pageView{Page: &model.Page{FrontMatter: model.FrontMatter{Title: title}}},
-		Pages:    r.Pages,
-		Tags:     r.Tags,
 		Tag:      tag,
-
-		AssetVersion: r.AssetVersion,
-	}
-	var buf bytes.Buffer
-	if err := r.layouts[layout].ExecuteTemplate(&buf, "base.html", data); err != nil {
-		return nil, fmt.Errorf("renderer: execute template %q: %w", layout+".html", err)
-	}
-	return buf.Bytes(), nil
+	})
 }
 
-// RenderError renders an HTTP error page for the given status code.
+// RenderError renders an HTTP error page.
 // title and message are internal constants, not user-supplied content.
-// navItems may be nil or empty — error pages intentionally show minimal navigation.
-func (r *HTMLRenderer) RenderError(code int, title, message string, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
-	tmpl, ok := r.layouts["error"]
-	if !ok {
-		return nil, fmt.Errorf("renderer: error layout not found")
-	}
-	// message is a hardcoded internal string — safe to wrap as template.HTML.
-	data := TemplateData{
+func (r *HTMLRenderer) RenderError(title, message string, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
+	return r.execute("error", "", TemplateData{
 		Site:     cfg,
 		NavItems: navItems,
 		Page: &pageView{
-			Page:        &model.Page{FrontMatter: model.FrontMatter{Title: title}},
+			Page: &model.Page{FrontMatter: model.FrontMatter{Title: title}},
+			// message is a hardcoded internal string — safe to wrap as template.HTML.
 			ContentHTML: template.HTML("<p>" + message + "</p>"), //nolint:gosec
 		},
-		Pages:        r.Pages,
-		Tags:         r.Tags,
-		AssetVersion: r.AssetVersion,
-	}
-	var buf bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
-		return nil, fmt.Errorf("renderer: execute error template %d: %w", code, err)
-	}
-	return buf.Bytes(), nil
+	})
 }

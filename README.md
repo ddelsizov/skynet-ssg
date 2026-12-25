@@ -9,7 +9,11 @@ Vibecoded with ☮️ & ♥️
 - YAML source files with Markdown content
 - Fast builds that only write the files that changed
 - Terminal CSS dark theme (embedded — no external dependencies at runtime); drop a `theme.css` in your source dir to override it
-- `build` and `init` CLI commands
+- `serve` previews the site and reloads the browser when you save
+- Tables, task lists and highlighted code blocks
+- Sitemap, page descriptions and canonical links for search engines
+- Works at the root of a domain or below a path, such as on GitHub Pages
+- `build`, `serve` and `init` CLI commands
 - XSS-safe HTML rendering via Go's `html/template`
 - Default error pages (404, 500, 403) generated on every build
 - Optional post dates — omit `date` and the first build adds it to the post
@@ -58,11 +62,13 @@ skynet-ssg init my-site
 skynet-ssg build --output my-site/_site my-site
 ```
 
-Then open `my-site/_site/index.html` in a browser (or serve it):
+To see it in a browser while you write:
 
 ```sh
-cd my-site/_site && python3 -m http.server 8080
+skynet-ssg serve my-site
 ```
+
+Then open http://localhost:8080. The page reloads each time you save a file.
 
 ## Writing Content
 
@@ -113,6 +119,17 @@ tags: go, web dev
 - `/tags/` lists all tags with their counts. Add `tags` to `nav.pages` in `site.yaml` to show it in the navigation.
 - Tags that differ only in case, spacing or punctuation (`Web Dev`, `web-dev`) share one page.
 
+### Markdown
+
+Besides standard Markdown, `content` can use tables, `~~strikethrough~~`, task lists (`- [x] done`) and emoji shortcodes. Code blocks with a language are highlighted when the site is built:
+
+````yaml
+content: |
+  ```go
+  fmt.Println("hello")
+  ```
+````
+
 ### Subpages
 
 A page can be nested one level under another by setting `parent` to the parent page's slug:
@@ -138,6 +155,8 @@ Create `site.yaml` in your source directory:
 title: "My Site"
 base_url: "https://example.com"
 author: "Your Name"
+description: "What the site is about."   # for search engines
+language: en        # language of your content (default en)
 nav:
   style: top        # top (default) | left | right
   pages:            # page slugs to show in nav, in order
@@ -145,6 +164,7 @@ nav:
     - contact
 index:
   show: posts       # posts (default) | pages | all
+  per_page: 10      # split the list into pages of 10 (default 0: no split)
 theme_credit: ""              # override footer theme credit (see below)
 theme_credit_url: ""          # optional URL for the credit link
 ```
@@ -154,12 +174,20 @@ theme_credit_url: ""          # optional URL for the credit link
 - `left` — sidebar to the left of the content
 - `right` — sidebar to the right of the content
 
-**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. `tags` stands for the tag overview, unless you have a page with that slug. Unknown slugs are silently ignored.
+**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. `tags` stands for the tag overview, unless you have a page with that slug. Unknown slugs are ignored with a warning.
 
 **`index.show`** controls what appears on the homepage:
 - `posts` (default) — only blog posts, sorted by date
 - `pages` — only pages (non-posts)
 - `all` — both posts and pages
+
+**`index.per_page`** splits the homepage list. The first entries are on the homepage and the rest on `/page/2/`, `/page/3/` and so on.
+
+**`base_url`** is the full public address of the site. It turns on the feed, the sitemap (`sitemap.xml`) and canonical links; the last two are left out for `localhost`. If it has a path, such as `https://you.github.io/my-site`, all links in the site are adjusted to it, so keep writing them from the root (`/assets/photo.jpg`). In your own `theme.css`, use relative addresses such as `url(images/bg.png)`.
+
+**`description`** is used for the homepage and for pages without a `summary`.
+
+A build warns about settings and fields that it does not know, and about `.yml` files, which it ignores.
 
 **`theme_credit`** overrides the "Theme by Terminal CSS" text in the footer:
 - omitted or empty (default) — shows "Theme by [Terminal CSS](https://terminalcss.xyz)"
@@ -234,6 +262,8 @@ If you write a theme from scratch, include styles for these selectors that the b
 | `.container` | Main content wrapper |
 | `.post-list` | Homepage post/page list, tag pages |
 | `.tags` | Tags of a post or page |
+| `.pager` | Links between the pages of the homepage list |
+| `.chroma` | Highlighted code; copy the rules from the [built-in theme](internal/theme/default.css) |
 | `.post-meta` | Post date and tags row |
 | `.site-wrapper` | Flex container for sidebar layouts |
 | `.sidebar` | Sidebar nav panel (left/right nav styles) |
@@ -253,6 +283,9 @@ Templates use Go's [html/template](https://pkg.go.dev/html/template). `base.html
 | `.NavItems` | `.Title` and `.URL` of each link in the navigation |
 | `.Page` | the page: `.Title`, `.Date`, `.Tags`, `.Summary`, `.Params`, `.ContentHTML`, `.URLPath`, `.Children`, `.ParentPage` |
 | `.Pages` | all posts, newest first, then all pages by `order` and title |
+| `.Items` | in `index.html`: the entries to list, after `index.show` and `index.per_page` |
+| `.Pager` | in `index.html`: `.Number`, `.Total`, `.PrevURL` and `.NextURL`; empty if there is one page |
+| `.Canonical` | full address of the page, empty without a public `base_url` |
 | `.Tags` | all tags by name, each with `.Name`, `.URLPath` and `.Pages` |
 | `.Tag` | in `tag.html`: the tag to list |
 | `tagURL` | function that gives the address of a tag: `{{range .Page.Tags}}<a href="{{tagURL .}}">{{.}}</a>{{end}}` |
@@ -280,6 +313,7 @@ skynet-ssg [command]
 
 Available Commands:
   build   Build the static site
+  serve   Preview the site and reload it when a file changes
   init    Scaffold a new skynet-ssg site
 
 Flags:
@@ -302,6 +336,7 @@ skynet-ssg build ./my-site --output ./my-site/_site
 
 Every build also writes:
 - `index.html` — posts listed by date
+- `feed.xml` and `sitemap.xml` — if `base_url` is set
 - `404.html`, `500.html`, `403.html` — error pages
 - `.htaccess` — Apache `ErrorDocument` directives
 - `.ssg-published.json` — the list of files in this build
@@ -310,6 +345,17 @@ Every build also writes:
 Files whose content did not change keep their modification time, which helps tools such as rsync. A build uses `.ssg-published.json` to remove the files of the previous build that are no longer part of the site. Files that you put in the output directory yourself are kept.
 
 The `assets/` and `templates/` directories, hidden directories and the output directory are not searched for pages. Two files that would be written to the same address are an error.
+
+### `serve`
+
+```
+skynet-ssg serve [source-dir] [flags]
+
+Flags:
+  -a, --addr string   address to listen on (default "localhost:8080")
+```
+
+Builds into a temporary directory, so your output directory stays as it is. A mistake in a file is shown in the browser until you fix it. Your posts are not edited: a post without a `date` shows the current time until you run `build`.
 
 ### `init`
 
@@ -370,6 +416,13 @@ go test -race ./...
 # End-to-end smoke test
 bash scripts/smoke_test.sh
 ```
+
+### Release
+
+1. Set the version in `VERSION` and name the section in `CHANGELOG.md` after it.
+2. Merge, then push a matching tag, such as `v0.3.0`.
+
+GitHub Actions tests the tag, builds the binaries and publishes the release.
 
 ## Credits
 
