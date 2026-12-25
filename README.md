@@ -7,12 +7,12 @@ Vibecoded with ☮️ & ♥️
 ## Features
 
 - YAML source files with Markdown content
-- Full and incremental builds (SHA-256 change tracking)
+- Fast builds that only write the files that changed
 - Terminal CSS dark theme (embedded — no external dependencies at runtime); drop a `theme.css` in your source dir to override it
 - `build` and `init` CLI commands
 - XSS-safe HTML rendering via Go's `html/template`
 - Default error pages (404, 500, 403) generated on every build
-- Optional post dates — omit `date` and the build timestamp is assigned automatically and kept stable across rebuilds
+- Optional post dates — omit `date` and the first build adds it to the post
 - Tags on posts and pages, with a page per tag and an overview at `/tags/`
 - Emoji shortcode support (`:rocket:` → 🚀) via goldmark-emoji — no JavaScript
 
@@ -84,7 +84,7 @@ content: |
 
 Save to `_posts/hello-world.yaml`. Output: `_site/posts/hello-world/index.html`
 
-> **Optional date:** The `date` field may be omitted. On the first build, skynet-ssg assigns the current build timestamp and persists it in `.ssg-state.json`. Subsequent builds reuse that stored date, so the post date never drifts.
+> **Optional date:** The `date` field may be omitted. The first build that publishes the post adds a `date` line with the current time to the file and tells you so. Commit that change: if you publish from a fresh copy without it, such as in CI, the post gets a new date each time. Drafts and pages are never edited.
 
 ### Page (`layout: page`)
 
@@ -267,7 +267,7 @@ params:             # anything your templates need, as .Page.Params.repo
   repo: https://example.com/repo
 ```
 
-With `--incremental`, a change to `site.yaml`, the templates, the theme or any field of a page other than `content` rebuilds every page. A template that shows the `.Content` of *other* pages needs a full build.
+Posts always have a date. Pages only have one if you set it, so check with `{{if not .Page.Date.IsZero}}` before you show it.
 
 ## Feed
 
@@ -294,26 +294,20 @@ skynet-ssg build [source-dir] [flags]
 
 Flags:
   -o, --output string   output directory (default "_site")
-  -i, --incremental     only rebuild changed files
 ```
 
-**Full build:**
 ```sh
 skynet-ssg build ./my-site --output ./my-site/_site
-```
-
-**Incremental build** (skips pages that nothing has changed for):
-```sh
-skynet-ssg build --incremental ./my-site --output ./my-site/_site
 ```
 
 Every build also writes:
 - `index.html` — posts listed by date
 - `404.html`, `500.html`, `403.html` — error pages
-- `.htaccess` — Apache `ErrorDocument` directives + `.ssg-state.json` access denied
+- `.htaccess` — Apache `ErrorDocument` directives
+- `.ssg-published.json` — the list of files in this build
 - `assets/default.css` — Terminal CSS dark theme
 
-A build removes the files of the previous build that are no longer part of the site. Files that you put in the output directory yourself are kept.
+Files whose content did not change keep their modification time, which helps tools such as rsync. A build uses `.ssg-published.json` to remove the files of the previous build that are no longer part of the site. Files that you put in the output directory yourself are kept.
 
 The `assets/` and `templates/` directories, hidden directories and the output directory are not searched for pages. Two files that would be written to the same address are an error.
 

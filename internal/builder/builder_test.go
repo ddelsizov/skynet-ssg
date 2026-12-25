@@ -11,32 +11,26 @@ import (
 	"github.com/ddelsizov/skynet-ssg/internal/config"
 	"github.com/ddelsizov/skynet-ssg/internal/parser"
 	"github.com/ddelsizov/skynet-ssg/internal/renderer"
-	"github.com/ddelsizov/skynet-ssg/internal/watcher"
 )
 
-func newTestBuilder(t *testing.T, outputDir string) *builder.SiteBuilder {
+func newTestBuilder(t *testing.T) *builder.SiteBuilder {
 	t.Helper()
 	p := parser.NewYAMLParser()
 	r, err := renderer.NewHTMLRenderer()
 	if err != nil {
 		t.Fatalf("NewHTMLRenderer: %v", err)
 	}
-	tracker, err := watcher.NewHashTracker(outputDir)
-	if err != nil {
-		t.Fatalf("NewHashTracker: %v", err)
-	}
-	return builder.NewSiteBuilder(p, r, tracker)
+	return builder.NewSiteBuilder(p, r)
 }
 
 func TestSiteBuilder_FullBuild(t *testing.T) {
 	outDir := t.TempDir()
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 
 	opts := builder.BuildOptions{
-		SourceDir:   "../../testdata/site",
-		OutputDir:   outDir,
-		Incremental: false,
-		Config:      &config.SiteConfig{Title: "Test Site"},
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    &config.SiteConfig{Title: "Test Site"},
 	}
 
 	if err := b.Build(context.Background(), opts); err != nil {
@@ -48,7 +42,7 @@ func TestSiteBuilder_FullBuild(t *testing.T) {
 		"pages/about/index.html",
 		"index.html",
 		"assets/default.css",
-		".ssg-state.json",
+		".ssg-published.json",
 		"404.html",
 		"500.html",
 		"403.html",
@@ -61,16 +55,15 @@ func TestSiteBuilder_FullBuild(t *testing.T) {
 	}
 }
 
-func TestSiteBuilder_IncrementalBuild_NoOp(t *testing.T) {
+func TestSiteBuilder_Rebuild_KeepsUnchangedFiles(t *testing.T) {
 	outDir := t.TempDir()
 
 	// Full build first
-	b1 := newTestBuilder(t, outDir)
+	b1 := newTestBuilder(t)
 	opts := builder.BuildOptions{
-		SourceDir:   "../../testdata/site",
-		OutputDir:   outDir,
-		Incremental: false,
-		Config:      &config.SiteConfig{Title: "Test Site"},
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    &config.SiteConfig{Title: "Test Site"},
 	}
 	if err := b1.Build(context.Background(), opts); err != nil {
 		t.Fatalf("first build: %v", err)
@@ -82,20 +75,19 @@ func TestSiteBuilder_IncrementalBuild_NoOp(t *testing.T) {
 		t.Fatalf("stat after first build: %v", err)
 	}
 
-	// Incremental — nothing changed
-	b2 := newTestBuilder(t, outDir)
-	opts.Incremental = true
+	// Nothing changed
+	b2 := newTestBuilder(t)
 	if err := b2.Build(context.Background(), opts); err != nil {
-		t.Fatalf("incremental build: %v", err)
+		t.Fatalf("second build: %v", err)
 	}
 
 	info2, err := os.Stat(postPath)
 	if err != nil {
-		t.Fatalf("stat after incremental: %v", err)
+		t.Fatalf("stat after second build: %v", err)
 	}
 
 	if !info2.ModTime().Equal(info1.ModTime()) {
-		t.Error("incremental build re-wrote unchanged file (mtime changed)")
+		t.Error("second build re-wrote unchanged file (mtime changed)")
 	}
 }
 
@@ -118,7 +110,7 @@ func TestSiteBuilder_DynamicDate_StableAcrossBuilds(t *testing.T) {
 	cfg := &config.SiteConfig{Title: "Test"}
 	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
 
-	b1 := newTestBuilder(t, outDir)
+	b1 := newTestBuilder(t)
 	if err := b1.Build(context.Background(), opts); err != nil {
 		t.Fatalf("first build: %v", err)
 	}
@@ -128,7 +120,7 @@ func TestSiteBuilder_DynamicDate_StableAcrossBuilds(t *testing.T) {
 	}
 
 	// Second build — date must be identical.
-	b2 := newTestBuilder(t, outDir)
+	b2 := newTestBuilder(t)
 	if err := b2.Build(context.Background(), opts); err != nil {
 		t.Fatalf("second build: %v", err)
 	}
@@ -146,7 +138,7 @@ func TestSiteBuilder_NavItems_Resolved(t *testing.T) {
 	// Build with nav.pages: [about] and verify the output index.html contains
 	// an <a href> pointing to the about page URL.
 	outDir := t.TempDir()
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 
 	cfg := &config.SiteConfig{
 		Title: "Test Site",
@@ -178,7 +170,7 @@ func TestSiteBuilder_NavItems_Resolved(t *testing.T) {
 func TestSiteBuilder_NavItems_UnknownSlugSkipped(t *testing.T) {
 	// Unknown slug in nav.pages must not cause an error — it is silently skipped.
 	outDir := t.TempDir()
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 
 	cfg := &config.SiteConfig{
 		Title: "Test Site",
@@ -201,7 +193,7 @@ func TestSiteBuilder_NavItems_NilPages_ShowsAllPages(t *testing.T) {
 	// When nav.pages is absent from site.yaml (nil slice), all non-post pages
 	// must appear in the nav automatically (backward-compat default).
 	outDir := t.TempDir()
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 
 	// cfg.Nav.Pages left nil — simulates a site.yaml with no nav.pages key.
 	cfg := &config.SiteConfig{
@@ -236,7 +228,7 @@ func TestSiteBuilder_NavItems_ExplicitEmpty_ShowsOnlyHome(t *testing.T) {
 	// When nav.pages is explicitly [] in site.yaml (non-nil empty slice),
 	// only the home link appears — the explicit empty opt-out must be honored.
 	outDir := t.TempDir()
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 
 	cfg := &config.SiteConfig{
 		Title: "Test Site",
@@ -294,7 +286,7 @@ func TestSiteBuilder_SubpageRelationships(t *testing.T) {
 	cfg := &config.SiteConfig{Title: "Test"}
 	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
 
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 	if err := b.Build(context.Background(), opts); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -351,7 +343,7 @@ func TestSiteBuilder_SubpageUnknownParent(t *testing.T) {
 	cfg := &config.SiteConfig{Title: "Test"}
 	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: cfg}
 
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 	if err := b.Build(context.Background(), opts); err != nil {
 		t.Errorf("Build must not fail for unknown parent slug: %v", err)
 	}
@@ -359,13 +351,12 @@ func TestSiteBuilder_SubpageUnknownParent(t *testing.T) {
 
 func TestSiteBuilder_IndexSortedByDate(t *testing.T) {
 	outDir := t.TempDir()
-	b := newTestBuilder(t, outDir)
+	b := newTestBuilder(t)
 
 	opts := builder.BuildOptions{
-		SourceDir:   "../../testdata/site",
-		OutputDir:   outDir,
-		Incremental: false,
-		Config:      &config.SiteConfig{Title: "Test Site"},
+		SourceDir: "../../testdata/site",
+		OutputDir: outDir,
+		Config:    &config.SiteConfig{Title: "Test Site"},
 	}
 	if err := b.Build(context.Background(), opts); err != nil {
 		t.Fatalf("Build: %v", err)
@@ -413,7 +404,7 @@ func TestCopyAssets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewHTMLRenderer: %v", err)
 	}
-	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r, nil)
+	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r)
 	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: &config.SiteConfig{}}
 	// Write a minimal post so Build doesn't error
 	if err := os.MkdirAll(filepath.Join(srcDir, "_posts"), 0755); err != nil {
@@ -443,7 +434,7 @@ func TestCopyAssets_NoAssetsDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewHTMLRenderer: %v", err)
 	}
-	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r, nil)
+	b := builder.NewSiteBuilder(parser.NewYAMLParser(), r)
 	opts := builder.BuildOptions{SourceDir: srcDir, OutputDir: outDir, Config: &config.SiteConfig{}}
 	if err := os.MkdirAll(filepath.Join(srcDir, "_posts"), 0755); err != nil {
 		t.Fatal(err)

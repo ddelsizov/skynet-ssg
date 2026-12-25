@@ -5,7 +5,7 @@ import "time"
 // FrontMatter holds metadata fields parsed from a source YAML file.
 type FrontMatter struct {
 	Title  string    `yaml:"title"`
-	Date   time.Time `yaml:"date"`
+	Date   time.Time `yaml:"date"`   // zero for pages without one; posts always have one after a build
 	Layout string    `yaml:"layout"` // "post", "page" — defaults to "page" if empty
 	Tags   []string  `yaml:"tags"`
 	Draft  bool      `yaml:"draft"`

@@ -6,14 +6,14 @@ import (
 	"testing"
 )
 
-func TestWrite(t *testing.T) {
+func TestLoad(t *testing.T) {
 	const userCSS = "body { background: hotpink; } /* user theme */"
 
 	tests := []struct {
-		name          string
-		setupUserCSS  bool
-		wantUserCSS   bool
-		wantNonEmpty  bool
+		name         string
+		setupUserCSS bool
+		wantUserCSS  bool
+		wantNonEmpty bool
 	}{
 		{
 			name:         "user theme used when theme.css is present",
@@ -32,7 +32,6 @@ func TestWrite(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			sourceDir := t.TempDir()
-			outputDir := t.TempDir()
 
 			if tc.setupUserCSS {
 				if err := os.WriteFile(filepath.Join(sourceDir, "theme.css"), []byte(userCSS), 0644); err != nil {
@@ -40,18 +39,13 @@ func TestWrite(t *testing.T) {
 				}
 			}
 
-			if err := Write(sourceDir, outputDir); err != nil {
-				t.Fatalf("Write() error: %v", err)
-			}
-
-			dest := filepath.Join(outputDir, "assets", "default.css")
-			got, err := os.ReadFile(dest)
+			got, err := Load(sourceDir)
 			if err != nil {
-				t.Fatalf("read output: %v", err)
+				t.Fatalf("Load() error: %v", err)
 			}
 
 			if tc.wantNonEmpty && len(got) == 0 {
-				t.Error("output default.css is empty; want non-empty")
+				t.Error("CSS is empty; want non-empty")
 			}
 
 			if tc.wantUserCSS {

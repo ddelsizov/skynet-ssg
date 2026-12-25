@@ -14,12 +14,18 @@ All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 - The built-in templates link the theme with its version, so browsers load a changed theme at once
 - Two source files with the same output address are now an error; before, one silently replaced the other
 - `parent` must be a plain slug; before, `../` could write outside the output directory
+- A post without a `date` gets one written into its file on the first build, instead of only in `.ssg-state.json`. Dates that an earlier version stored are carried over
+- Pages without a `date` have none; before, they got the time of the build
+- Pages are rendered in parallel, and files that did not change are not written again
 - A failed build prints its error once, without the usage text
+
+### Removed
+- `--incremental`: a normal build is now about as fast and never misses a change. Remove the flag from your scripts
+- `.ssg-state.json`, which listed the names of source files, drafts included. The next build removes it. `.ssg-published.json` lists only published files
 
 ### Fixed
 - Posts that were deleted or set to draft stayed online; builds now remove files they no longer produce. Files left behind by earlier versions are not known to the builder: delete the output directory once after upgrading
 - Posts without a `date` got a new date on every build
-- `--incremental` missed changes to `site.yaml`, templates, the theme and other pages
 - YAML files in `assets/`, `templates/` and hidden directories broke the build
 - Links to files with `#`, `%` or `?` in the name were broken
 - `//host/...` links were broken in the feed
