@@ -2,7 +2,7 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.3.0] — 2026-12-25
 
 ### Added
 - Tag pages: every tag links to `/tags/<tag>/`, `/tags/` lists all tags, and `tags` in `nav.pages` adds it to the navigation
@@ -32,7 +32,7 @@ All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 - `.ssg-state.json`, which listed the names of source files, drafts included. The next build removes it. `.ssg-published.json` lists only published files
 
 ### Fixed
-- Posts that were deleted or set to draft stayed online; builds now remove files they no longer produce. Files left behind by earlier versions are not known to the builder: delete the output directory once after upgrading
+- Posts that were deleted or set to draft stayed online; builds now remove files they no longer produce. Files left behind by earlier versions are not known to the builder: after upgrading, build once so that stored dates are carried over, then delete the output directory and build again
 - Posts without a `date` got a new date on every build
 - YAML files in `assets/`, `templates/` and hidden directories broke the build
 - Links to files with `#`, `%` or `?` in the name were broken
