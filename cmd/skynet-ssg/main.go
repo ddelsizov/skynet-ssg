@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -18,7 +19,7 @@ import (
 var version = "dev"
 
 func main() {
-	if err := rootCmd().Execute(); err != nil {
+	if err := rootCmd().ExecuteContext(context.Background()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -35,6 +36,7 @@ func rootCmd() *cobra.Command {
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(buildCmd())
+	root.AddCommand(serveCmd())
 	root.AddCommand(initCmd())
 	return root
 }
@@ -52,29 +54,8 @@ func buildCmd() *cobra.Command {
 				sourceDir = args[0]
 			}
 
-			cfg, err := config.Load(sourceDir)
-			if err != nil {
-				return fmt.Errorf("load config: %w", err)
-			}
-			if cfg.Title == "" {
-				cfg.Title = "My Site"
-			}
-
-			p := parser.NewYAMLParser()
-			r, err := renderer.NewHTMLRendererFromDir(filepath.Join(sourceDir, "templates"))
-			if err != nil {
-				return fmt.Errorf("init renderer: %w", err)
-			}
-
-			b := builder.NewSiteBuilder(p, r)
-			opts := builder.BuildOptions{
-				SourceDir: sourceDir,
-				OutputDir: outputDir,
-				Config:    cfg,
-			}
-
 			fmt.Fprintf(os.Stderr, "building %s → %s\n", sourceDir, outputDir)
-			if err := b.Build(context.Background(), opts); err != nil {
+			if _, err := buildSite(cmd.Context(), sourceDir, outputDir, false, os.Stderr); err != nil {
 				return err
 			}
 			fmt.Fprintln(os.Stderr, "done.")
@@ -85,6 +66,28 @@ func buildCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&outputDir, "output", "o", "_site", "output directory")
 
 	return cmd
+}
+
+// buildSite loads the configuration and templates and builds the site once.
+func buildSite(ctx context.Context, sourceDir, outputDir string, preview bool, log io.Writer) (*config.SiteConfig, error) {
+	cfg, err := config.Load(sourceDir)
+	if err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
+	if cfg.Title == "" {
+		cfg.Title = "My Site"
+	}
+	r, err := renderer.NewHTMLRendererFromDir(filepath.Join(sourceDir, "templates"))
+	if err != nil {
+		return nil, fmt.Errorf("init renderer: %w", err)
+	}
+	return cfg, builder.NewSiteBuilder(parser.NewYAMLParser(), r).Build(ctx, builder.BuildOptions{
+		SourceDir: sourceDir,
+		OutputDir: outputDir,
+		Config:    cfg,
+		Preview:   preview,
+		Log:       log,
+	})
 }
 
 func initCmd() *cobra.Command {

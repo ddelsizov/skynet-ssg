@@ -9,6 +9,13 @@ All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 - Pages show their tags too, and feed entries carry them as categories
 - `tags` also accepts one string with commas
 - `.Tags`, `.Tag` and `tagURL` in custom templates
+- `serve` command: preview the site and reload the browser when a file changes
+- Tables, strikethrough and task lists in Markdown, and highlighted code blocks
+- `sitemap.xml`, page descriptions and canonical links; `description` and `language` in `site.yaml`
+- Sites below a path: links follow the path of `base_url`
+- `index.per_page` splits the homepage list into pages
+- Warnings about unknown fields and settings, `.yml` files and missing pages in `nav.pages`
+- Release binaries are built by GitHub Actions, with checksums
 
 ### Changed
 - The built-in templates link the theme with its version, so browsers load a changed theme at once
@@ -17,6 +24,7 @@ All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 - A post without a `date` gets one written into its file on the first build, instead of only in `.ssg-state.json`. Dates that an earlier version stored are carried over
 - Pages without a `date` have none; before, they got the time of the build
 - Pages are rendered in parallel, and files that did not change are not written again
+- Highlighted code blocks contain `<span>` elements. The `language-*` class is still there for scripts such as highlight.js
 - A failed build prints its error once, without the usage text
 
 ### Removed

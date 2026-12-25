@@ -104,20 +104,19 @@ func TestHTMLRenderer_RenderError(t *testing.T) {
 	cfg := &config.SiteConfig{Title: "My Site"}
 
 	tests := []struct {
-		code    int
 		title   string
 		message string
 		want    []string
 	}{
-		{404, "404 — Not Found", "The page you requested could not be found.",
+		{"404 — Not Found", "The page you requested could not be found.",
 			[]string{"404 — Not Found", "The page you requested could not be found.", "Return home", "My Site"}},
-		{500, "500 — Server Error", "Something went wrong.",
+		{"500 — Server Error", "Something went wrong.",
 			[]string{"500 — Server Error", "Something went wrong.", "Return home"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.title, func(t *testing.T) {
-			out, err := r.RenderError(tt.code, tt.title, tt.message, cfg, nil)
+			out, err := r.RenderError(tt.title, tt.message, cfg, nil)
 			if err != nil {
 				t.Fatalf("RenderError: %v", err)
 			}
@@ -164,7 +163,7 @@ func TestHTMLRenderer_RenderIndex_ShowFilter(t *testing.T) {
 			if err != nil {
 				t.Fatalf("RenderIndex: %v", err)
 			}
-			html := string(out)
+			html := string(out[0])
 
 			hasPost := strings.Contains(html, "My Post")
 			hasPage := strings.Contains(html, "About Page")
@@ -199,7 +198,7 @@ func TestHTMLRenderer_RenderIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderIndex: %v", err)
 	}
-	html := string(out)
+	html := string(out[0])
 	for _, want := range []string{"Post One", "Post Two", "/posts/post-one/", "My Site"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("index missing %q", want)

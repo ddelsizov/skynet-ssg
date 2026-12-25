@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/ddelsizov/skynet-ssg/internal/model"
+	"github.com/ddelsizov/skynet-ssg/internal/strictyaml"
 )
 
 // ErrMissingTitle is returned when a source file does not contain a title field.
@@ -77,7 +78,8 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 		return nil, fmt.Errorf("parser: read %s: %w", path, err)
 	}
 	var raw rawPage
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	unknown, err := strictyaml.Unmarshal(data, &raw)
+	if err != nil {
 		return nil, fmt.Errorf("parser: unmarshal yaml: %w", err)
 	}
 	if raw.Title == "" {
@@ -112,6 +114,8 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 		Content:    raw.Content,
 		SourcePath: path,
 		Slug:       slug,
+
+		UnknownFields: unknown,
 	}
 	// Set URLPath and OutputPath based on layout and optional parent slug.
 	switch raw.Layout {
