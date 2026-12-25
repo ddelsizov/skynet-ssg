@@ -2,6 +2,11 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Changed
+- The project now lives on GitHub: https://github.com/ddelsizov/skynet-ssg
+
 ## [0.2.0] — 2026-12-25
 
 ### Added

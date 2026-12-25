@@ -19,7 +19,7 @@ Vibecoded with ☮️ & ♥️
 
 ### Pre-built binary (recommended)
 
-Download the binary for your platform from the Releases page, then install it:
+Download the binary for your platform from the [Releases page](https://github.com/ddelsizov/skynet-ssg/releases), then install it:
 
 ```sh
 # Linux / macOS — copy to a directory on your PATH
@@ -37,7 +37,7 @@ chmod +x ~/.local/bin/skynet-ssg
 > **Note:** skynet-ssg is built and tested with **Go 1.25.9** only. Other versions may work but are not verified.
 
 ```sh
-git clone https://codeberg.org/ddelsizov/skynet-ssg
+git clone https://github.com/ddelsizov/skynet-ssg
 cd skynet-ssg
 bash install.sh
 ```
