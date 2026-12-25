@@ -1,0 +1,13 @@
+{{define "content"}}
+<section class="post-list">
+    <h1>Tags</h1>
+    <ul>
+        {{range .Tags}}
+        <li>
+            <a href="{{.URLPath}}">{{.Name}}</a>
+            <span>{{len .Pages}}</span>
+        </li>
+        {{end}}
+    </ul>
+</section>
+{{end}}

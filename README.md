@@ -13,6 +13,7 @@ Vibecoded with ☮️ & ♥️
 - XSS-safe HTML rendering via Go's `html/template`
 - Default error pages (404, 500, 403) generated on every build
 - Optional post dates — omit `date` and the build timestamp is assigned automatically and kept stable across rebuilds
+- Tags on posts and pages, with a page per tag and an overview at `/tags/`
 - Emoji shortcode support (`:rocket:` → 🚀) via goldmark-emoji — no JavaScript
 
 ## Installation
@@ -98,6 +99,20 @@ content: |
 
 Save to `pages/about.yaml`. Output: `_site/pages/about/index.html`
 
+### Tags
+
+Posts and pages can have tags, as a list or as one string with commas:
+
+```yaml
+tags: [go, web dev]
+# or
+tags: go, web dev
+```
+
+- Each tag links to its own page, such as `/tags/web-dev/`, which lists everything that uses it. Drafts are left out.
+- `/tags/` lists all tags with their counts. Add `tags` to `nav.pages` in `site.yaml` to show it in the navigation.
+- Tags that differ only in case, spacing or punctuation (`Web Dev`, `web-dev`) share one page.
+
 ### Subpages
 
 A page can be nested one level under another by setting `parent` to the parent page's slug:
@@ -139,7 +154,7 @@ theme_credit_url: ""          # optional URL for the credit link
 - `left` — sidebar to the left of the content
 - `right` — sidebar to the right of the content
 
-**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. Unknown slugs are silently ignored.
+**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. `tags` stands for the tag overview, unless you have a page with that slug. Unknown slugs are silently ignored.
 
 **`index.show`** controls what appears on the homepage:
 - `posts` (default) — only blog posts, sorted by date
@@ -170,7 +185,7 @@ content: |
 
 ### Draft Posts
 
-Set `draft: true` to exclude a post from the index:
+Set `draft: true` to leave a post or page out of the site. If it was already published, the next build removes it from the output:
 
 ```yaml
 ---
@@ -217,7 +232,8 @@ If you write a theme from scratch, include styles for these selectors that the b
 | `.terminal-menu` | Nav `<ul>` element (top nav style) |
 | `.logo` | Site title link in nav |
 | `.container` | Main content wrapper |
-| `.post-list` | Homepage post/page list |
+| `.post-list` | Homepage post/page list, tag pages |
+| `.tags` | Tags of a post or page |
 | `.post-meta` | Post date and tags row |
 | `.site-wrapper` | Flex container for sidebar layouts |
 | `.sidebar` | Sidebar nav panel (left/right nav styles) |
@@ -227,7 +243,7 @@ If you write a theme from scratch, include styles for these selectors that the b
 
 ## Custom Templates
 
-Put `*.html` files in `templates/` in your site's source directory. A file named like a built-in template (`base.html`, `index.html`, `page.html`, `post.html`, `error.html`) replaces it. Any other name adds a layout: pages with `layout: lab` use `templates/lab.html`.
+Put `*.html` files in `templates/` in your site's source directory. A file named like a built-in template (`base.html`, `index.html`, `page.html`, `post.html`, `error.html`, `tag.html`, `tags.html`) replaces it. Any other name adds a layout: pages with `layout: lab` use `templates/lab.html`.
 
 Templates use Go's [html/template](https://pkg.go.dev/html/template). `base.html` is the frame of every page; the others fill it with `{{define "content"}}...{{end}}`. They receive:
 
@@ -237,6 +253,9 @@ Templates use Go's [html/template](https://pkg.go.dev/html/template). `base.html
 | `.NavItems` | `.Title` and `.URL` of each link in the navigation |
 | `.Page` | the page: `.Title`, `.Date`, `.Tags`, `.Summary`, `.Params`, `.ContentHTML`, `.URLPath`, `.Children`, `.ParentPage` |
 | `.Pages` | all posts, newest first, then all pages by `order` and title |
+| `.Tags` | all tags by name, each with `.Name`, `.URLPath` and `.Pages` |
+| `.Tag` | in `tag.html`: the tag to list |
+| `tagURL` | function that gives the address of a tag: `{{range .Page.Tags}}<a href="{{tagURL .}}">{{.}}</a>{{end}}` |
 | `.AssetVersion` | changes with the theme: `/assets/default.css?v={{.AssetVersion}}` |
 
 Three optional fields on posts and pages help here:
@@ -248,7 +267,7 @@ params:             # anything your templates need, as .Page.Params.repo
   repo: https://example.com/repo
 ```
 
-With `--incremental`, a page that lists other pages is only rebuilt when its own file changes. Use a full build when you publish.
+With `--incremental`, a change to `site.yaml`, the templates, the theme or any field of a page other than `content` rebuilds every page. A template that shows the `.Content` of *other* pages needs a full build.
 
 ## Feed
 
@@ -283,7 +302,7 @@ Flags:
 skynet-ssg build ./my-site --output ./my-site/_site
 ```
 
-**Incremental build** (skips files whose content has not changed):
+**Incremental build** (skips pages that nothing has changed for):
 ```sh
 skynet-ssg build --incremental ./my-site --output ./my-site/_site
 ```
@@ -293,6 +312,10 @@ Every build also writes:
 - `404.html`, `500.html`, `403.html` — error pages
 - `.htaccess` — Apache `ErrorDocument` directives + `.ssg-state.json` access denied
 - `assets/default.css` — Terminal CSS dark theme
+
+A build removes the files of the previous build that are no longer part of the site. Files that you put in the output directory yourself are kept.
+
+The `assets/` and `templates/` directories, hidden directories and the output directory are not searched for pages. Two files that would be written to the same address are an error.
 
 ### `init`
 
@@ -331,6 +354,10 @@ _site/
 │   └── default.css                 # Terminal CSS dark theme
 ├── posts/
 │   └── hello-world/
+│       └── index.html
+├── tags/                           # only if something has tags
+│   ├── index.html
+│   └── intro/
 │       └── index.html
 └── pages/
     └── about/

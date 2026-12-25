@@ -25,14 +25,37 @@ type ChangeTracker interface {
 	// FirstSeen returns the timestamp when path was first recorded.
 	// If path has never been seen before, it records time.Now() and returns it.
 	FirstSeen(path string) (time.Time, error)
+	// Fingerprint is a hash of everything that all pages depend on, such as
+	// site.yaml and the templates, at the last build. Empty if unknown.
+	Fingerprint() string
+	SetFingerprint(string)
+	// Outputs lists the files that the last build produced, relative to the
+	// output directory and with forward slashes.
+	Outputs() []string
+	SetOutputs([]string)
 	Flush() error
 }
+
+// state is the content of the state file.
+type state struct {
+	Version     int                   `json:"version"`
+	Fingerprint string                `json:"fingerprint"`
+	Outputs     []string              `json:"outputs"`
+	Files       map[string]FileRecord `json:"files"`
+}
+
+// stateVersion is the current format. Files without a version hold only the
+// map of records.
+const stateVersion = 2
 
 // HashTracker implements ChangeTracker using SHA-256 file hashes.
 // State is persisted to <outputDir>/.ssg-state.json.
 type HashTracker struct {
 	stateFile string
 	records   map[string]FileRecord
+
+	fingerprint string
+	outputs     []string
 }
 
 // NewHashTracker loads existing state from outputDir/.ssg-state.json.
@@ -50,10 +73,18 @@ func NewHashTracker(outputDir string) (*HashTracker, error) {
 		}
 		return nil, fmt.Errorf("watcher: read state: %w", err)
 	}
-	if err := json.Unmarshal(data, &t.records); err != nil {
-		// Corrupt state — start fresh
-		t.records = make(map[string]FileRecord)
+	var s state
+	if err := json.Unmarshal(data, &s); err == nil && s.Version == stateVersion {
+		t.fingerprint, t.outputs = s.Fingerprint, s.Outputs
+		if s.Files != nil {
+			t.records = s.Files
+		}
+		return t, nil
 	}
+	var records map[string]FileRecord
+	if err := json.Unmarshal(data, &records); err == nil && records != nil {
+		t.records = records
+	} // else corrupt state — start fresh
 	return t, nil
 }
 
@@ -85,6 +116,8 @@ func (t *HashTracker) RecordBuilt(path string) error {
 		Path:    path,
 		ModTime: info.ModTime(),
 		Hash:    hash,
+
+		FirstSeen: t.records[path].FirstSeen,
 	}
 	return nil
 }
@@ -104,9 +137,21 @@ func (t *HashTracker) FirstSeen(path string) (time.Time, error) {
 	return now, nil
 }
 
+// Fingerprint implements ChangeTracker.
+func (t *HashTracker) Fingerprint() string { return t.fingerprint }
+
+// SetFingerprint implements ChangeTracker.
+func (t *HashTracker) SetFingerprint(f string) { t.fingerprint = f }
+
+// Outputs implements ChangeTracker.
+func (t *HashTracker) Outputs() []string { return t.outputs }
+
+// SetOutputs implements ChangeTracker.
+func (t *HashTracker) SetOutputs(outputs []string) { t.outputs = outputs }
+
 // Flush writes the current state to the state file.
 func (t *HashTracker) Flush() error {
-	data, err := json.MarshalIndent(t.records, "", "  ")
+	data, err := json.MarshalIndent(state{stateVersion, t.fingerprint, t.outputs, t.records}, "", "  ")
 	if err != nil {
 		return fmt.Errorf("watcher: marshal state: %w", err)
 	}

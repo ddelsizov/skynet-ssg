@@ -9,6 +9,11 @@
 <article>
     <header>
         <h1>{{.Page.Title}}</h1>
+        {{if .Page.Tags}}
+        <ul class="tags">
+            {{range .Page.Tags}}<li><a href="{{tagURL .}}">{{.}}</a></li>{{end}}
+        </ul>
+        {{end}}
     </header>
     <div class="content">{{.Page.ContentHTML}}</div>
 </article>

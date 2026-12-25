@@ -24,6 +24,9 @@ func Load(sourceDir string) ([]byte, error) {
 	return data, nil
 }
 
+// OutputPath is the theme CSS in the output directory, with forward slashes.
+const OutputPath = "assets/default.css"
+
 // Write copies the theme CSS to <outputDir>/assets/default.css.
 // If <sourceDir>/theme.css exists it is used; otherwise the embedded
 // Terminal CSS dark theme is written.

@@ -17,6 +17,7 @@ echo "==> full build"
 echo "==> asserting output files"
 [ -f "$OUTDIR/posts/hello-world/index.html" ] || { echo "FAIL: hello-world not generated"; exit 1; }
 [ -f "$OUTDIR/pages/about/index.html" ]        || { echo "FAIL: about page not generated"; exit 1; }
+[ -f "$OUTDIR/tags/intro/index.html" ]          || { echo "FAIL: tag page not generated"; exit 1; }
 [ -f "$OUTDIR/index.html" ]                     || { echo "FAIL: index not generated"; exit 1; }
 [ -f "$OUTDIR/assets/default.css" ]             || { echo "FAIL: CSS not copied"; exit 1; }
 

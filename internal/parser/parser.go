@@ -34,7 +34,7 @@ type rawPage struct {
 	Title   string    `yaml:"title"`
 	Date    time.Time `yaml:"date"`
 	Layout  string    `yaml:"layout"`
-	Tags    []string  `yaml:"tags"`
+	Tags    tagList   `yaml:"tags"`
 	Draft   bool      `yaml:"draft"`
 	Parent  string    `yaml:"parent"`
 	Content string    `yaml:"content"`
@@ -44,8 +44,31 @@ type rawPage struct {
 	Params  map[string]any `yaml:"params"`
 }
 
+// tagList accepts a YAML list, or one string with commas between the tags.
+type tagList []string
+
+func (l *tagList) UnmarshalYAML(n *yaml.Node) error {
+	var raw []string
+	if n.Kind == yaml.ScalarNode {
+		raw = strings.Split(n.Value, ",")
+	} else if err := n.Decode(&raw); err != nil {
+		return err
+	}
+	*l = nil
+	seen := make(map[string]bool)
+	for _, tag := range raw {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || seen[model.TagSlug(tag)] {
+			continue
+		}
+		seen[model.TagSlug(tag)] = true
+		*l = append(*l, tag)
+	}
+	return nil
+}
+
 // Parse reads the YAML file at path and returns a *model.Page.
-// It validates that title, date, and content are present.
+// It validates that title and content are present.
 func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -63,6 +86,10 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	}
 	if raw.Layout == "" {
 		raw.Layout = "page"
+	}
+
+	if raw.Parent == "." || raw.Parent == ".." || strings.ContainsAny(raw.Parent, `/\`) {
+		return nil, fmt.Errorf("parser: parent %q in %s must be the slug of a page", raw.Parent, path)
 	}
 
 	slug := slugify(filepath.Base(path))
@@ -87,18 +114,23 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	// Set URLPath and OutputPath based on layout and optional parent slug.
 	switch raw.Layout {
 	case "post":
-		page.URLPath = "/posts/" + slug + "/"
+		page.URLPath = "/posts/" + escapeSlug(slug) + "/"
 		page.OutputPath = filepath.Join("posts", slug, "index.html")
 	default:
 		if raw.Parent != "" {
-			page.URLPath = "/pages/" + raw.Parent + "/" + slug + "/"
+			page.URLPath = "/pages/" + escapeSlug(raw.Parent) + "/" + escapeSlug(slug) + "/"
 			page.OutputPath = filepath.Join("pages", raw.Parent, slug, "index.html")
 		} else {
-			page.URLPath = "/pages/" + slug + "/"
+			page.URLPath = "/pages/" + escapeSlug(slug) + "/"
 			page.OutputPath = filepath.Join("pages", slug, "index.html")
 		}
 	}
 	return page, nil
+}
+
+// escapeSlug escapes the characters that would end or change the path of a URL.
+func escapeSlug(slug string) string {
+	return strings.NewReplacer("%", "%25", "#", "%23", "?", "%3F").Replace(slug)
 }
 
 // slugify converts a filename (without extension) to a URL-safe slug.
