@@ -11,10 +11,11 @@ Vibecoded with ☮️ & ♥️
 - Terminal CSS dark theme (embedded — no external dependencies at runtime); drop a `theme.css` in your source dir to override it
 - `serve` previews the site and reloads the browser when you save
 - Tables, task lists and highlighted code blocks
-- Sitemap, page descriptions and canonical links for search engines
+- Atom feed, sitemap, page descriptions and canonical links
+- Subpages, and your own templates and layouts
 - Works at the root of a domain or below a path, such as on GitHub Pages
 - `build`, `serve` and `init` CLI commands
-- XSS-safe HTML rendering via Go's `html/template`
+- XSS-safe HTML rendering via Go's `html/template`; raw HTML in Markdown is left out
 - Default error pages (404, 500, 403) generated on every build
 - Optional post dates — omit `date` and the first build adds it to the post
 - Tags on posts and pages, with a page per tag and an overview at `/tags/`
@@ -37,9 +38,15 @@ chmod +x ~/.local/bin/skynet-ssg
 
 `~/.local/bin` is already on PATH for most Linux systems. On macOS you can use `/usr/local/bin` instead.
 
+Releases since 0.3.0 include a `checksums.txt`. To check a download, put both files in the same directory and run this before you copy the binary (on macOS, use `shasum -a 256` in place of `sha256sum`):
+
+```sh
+sha256sum --check --ignore-missing checksums.txt
+```
+
 ### Build from source
 
-> **Note:** skynet-ssg is built and tested with **Go 1.25.9** only. Other versions may work but are not verified.
+> **Note:** skynet-ssg is built and tested with **Go 1.25.9**, which is also the oldest version that works. Newer versions should work but are not verified.
 
 ```sh
 git clone https://github.com/ddelsizov/skynet-ssg
@@ -70,9 +77,15 @@ skynet-ssg serve my-site
 
 Then open http://localhost:8080. The page reloads each time you save a file.
 
+Before you publish, set `base_url` in `my-site/site.yaml` to the address of your site. The scaffold sets it to `http://localhost`, which the feed would otherwise link to.
+
 ## Writing Content
 
-Posts and pages are YAML files. All fields are top-level keys.
+Posts and pages are YAML files with the extension `.yaml`. All fields are top-level keys.
+
+- `title` and `content` are required.
+- `layout` decides whether a file is a post or a page, not the directory it is in. Without it, the file is a page.
+- The file name becomes the slug, which is the last part of the address: `My Notes.yaml` is published at `/pages/my-notes/`.
 
 ### Post (`layout: post`)
 
@@ -117,7 +130,7 @@ tags: go, web dev
 
 - Each tag links to its own page, such as `/tags/web-dev/`, which lists everything that uses it. Drafts are left out.
 - `/tags/` lists all tags with their counts. Add `tags` to `nav.pages` in `site.yaml` to show it in the navigation.
-- Tags that differ only in case, spacing or punctuation (`Web Dev`, `web-dev`) share one page.
+- Tags that differ only in case, spacing or punctuation (`Web Dev`, `web-dev`) share one page. `+` and `#` count, so `C`, `C++` and `C#` stay apart.
 
 ### Markdown
 
@@ -129,6 +142,8 @@ content: |
   fmt.Println("hello")
   ```
 ````
+
+Raw HTML in `content` is left out of the page. For markup of your own, use [custom templates](#custom-templates).
 
 ### Subpages
 
@@ -174,7 +189,7 @@ theme_credit_url: ""          # optional URL for the credit link
 - `left` — sidebar to the left of the content
 - `right` — sidebar to the right of the content
 
-**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. `tags` stands for the tag overview, unless you have a page with that slug. Unknown slugs are ignored with a warning.
+**`nav.pages`** is an ordered list of page slugs (filename without `.yaml`) to include in the nav. The home link is always prepended automatically. Without `nav.pages`, all pages are shown, sorted by title; `pages: []` shows only the home link. `tags` stands for the tag overview, unless you have a page with that slug. Unknown slugs are ignored with a warning.
 
 **`index.show`** controls what appears on the homepage:
 - `posts` (default) — only blog posts, sorted by date
@@ -257,15 +272,15 @@ If you write a theme from scratch, include styles for these selectors that the b
 | `.site-header` | Page header wrapper (top nav style) |
 | `.site-footer` | Page footer |
 | `.terminal-nav` | Top navigation container |
-| `.terminal-menu` | Nav `<ul>` element (top nav style) |
+| `.terminal-menu` | `<nav>` element around the list of links (top nav style) |
 | `.logo` | Site title link in nav |
 | `.container` | Main content wrapper |
 | `.post-list` | Homepage post/page list, tag pages |
 | `.tags` | Tags of a post or page |
 | `.pager` | Links between the pages of the homepage list |
 | `.chroma` | Highlighted code; copy the rules from the [built-in theme](internal/theme/default.css) |
-| `.post-meta` | Post date and tags row |
 | `.site-wrapper` | Flex container for sidebar layouts |
+| `.nav-left`, `.nav-right` | Set on `<body>` in sidebar layouts, for the side of the sidebar |
 | `.sidebar` | Sidebar nav panel (left/right nav styles) |
 | `.site-content` | Content + footer column in sidebar layouts |
 | `.breadcrumb` | Breadcrumb nav on child pages |
@@ -294,7 +309,7 @@ Templates use Go's [html/template](https://pkg.go.dev/html/template). `base.html
 Three optional fields on posts and pages help here:
 
 ```yaml
-summary: "One or two sentences for lists and the feed."
+summary: "One or two sentences for the feed, search engines and your own lists."
 order: 1            # pages only: position in lists, before pages without one
 params:             # anything your templates need, as .Page.Params.repo
   repo: https://example.com/repo
@@ -335,12 +350,13 @@ skynet-ssg build ./my-site --output ./my-site/_site
 ```
 
 Every build also writes:
-- `index.html` — posts listed by date
-- `feed.xml` and `sitemap.xml` — if `base_url` is set
+- `index.html` — the homepage, which lists what `index.show` selects
+- `feed.xml` — if `base_url` is set
+- `sitemap.xml` — if `base_url` is set to a public address
 - `404.html`, `500.html`, `403.html` — error pages
 - `.htaccess` — Apache `ErrorDocument` directives
 - `.ssg-published.json` — the list of files in this build
-- `assets/default.css` — Terminal CSS dark theme
+- `assets/default.css` — your `theme.css`, or else the Terminal CSS dark theme
 
 Files whose content did not change keep their modification time, which helps tools such as rsync. A build uses `.ssg-published.json` to remove the files of the previous build that are no longer part of the site. Files that you put in the output directory yourself are kept.
 
@@ -390,8 +406,15 @@ Scaffold creates:
 _site/
 ├── index.html                      # homepage — content filtered by index.show (default: posts by date)
 ├── 404.html                        # error pages (also 403.html, 500.html)
+├── feed.xml                        # if base_url is set
+├── sitemap.xml                     # if base_url is a public address
+├── .htaccess                       # error pages for Apache
+├── .ssg-published.json             # list of the files in this build
 ├── assets/
-│   └── default.css                 # Terminal CSS dark theme
+│   └── default.css                 # your theme.css or Terminal CSS, next to your own assets
+├── page/                           # only if index.per_page splits the homepage list
+│   └── 2/
+│       └── index.html
 ├── posts/
 │   └── hello-world/
 │       └── index.html
@@ -413,7 +436,7 @@ go test ./...
 # Run tests with race detector
 go test -race ./...
 
-# End-to-end smoke test
+# End-to-end smoke test; also runs all tests with the race detector
 bash scripts/smoke_test.sh
 ```
 
@@ -422,7 +445,7 @@ bash scripts/smoke_test.sh
 1. Set the version in `VERSION` and name the section in `CHANGELOG.md` after it.
 2. Merge, then push a matching tag, such as `v0.3.0`.
 
-GitHub Actions tests the tag, builds the binaries and publishes the release.
+GitHub Actions tests the tag, builds the binaries and their checksums, and publishes the release.
 
 ## Credits
 
