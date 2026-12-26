@@ -205,4 +205,3 @@ func TestHTMLRenderer_RenderIndex(t *testing.T) {
 		}
 	}
 }
-

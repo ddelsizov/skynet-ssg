@@ -11,19 +11,20 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/yuin/goldmark"
 
 	"github.com/ddelsizov/skynet-ssg/internal/config"
+	"github.com/ddelsizov/skynet-ssg/internal/labels"
 	"github.com/ddelsizov/skynet-ssg/internal/model"
 )
 
 //go:embed templates/*.html
 var templateFiles embed.FS
 
-// pageView wraps *model.Page for template execution, exposing ContentHTML as
-// template.HTML so html/template injects it verbatim (trusted goldmark output).
-// All other fields are promoted from the embedded *model.Page.
+// pageView is a page with a ContentHTML of its own, so that rendering a page
+// does not change it. All other fields are promoted from *model.Page.
 type pageView struct {
 	*model.Page
 	ContentHTML template.HTML
@@ -50,6 +51,24 @@ type TemplateData struct {
 	Canonical string // full public address of this page; empty without a public base_url
 
 	AssetVersion string // changes when the theme changes; for links such as default.css?v=...
+
+	Labels map[string]string // words of the built-in templates in the language of the site
+
+	urlPath string // address of this page; empty if it has none
+}
+
+// IsCurrent reports whether url is the address of this page, for menus.
+func (d TemplateData) IsCurrent(url string) bool { return url == d.urlPath }
+
+// FormatDate writes a date in the language of the site.
+func (d TemplateData) FormatDate(t time.Time) string { return labels.Date(d.Labels, t) }
+
+// PageOf says which page of the homepage list this is, such as "Page 2 of 3".
+func (d TemplateData) PageOf() string {
+	if d.Pager == nil {
+		return ""
+	}
+	return strings.NewReplacer("{n}", fmt.Sprint(d.Pager.Number), "{total}", fmt.Sprint(d.Pager.Total)).Replace(d.Labels["page_of"])
 }
 
 // Pager describes one page of the homepage list.
@@ -90,8 +109,10 @@ func NewHTMLRenderer() (*HTMLRenderer, error) {
 
 // NewHTMLRendererFromDir creates an HTMLRenderer that prefers the *.html files
 // in dir over the embedded templates of the same name. A file with a new name
-// adds a layout: lab.html is used by pages with "layout: lab". An empty or
-// missing dir means embedded templates only.
+// adds a layout: lab.html is used by pages with "layout: lab". Files in
+// dir/partials are parts that every template can include, for example with
+// {{template "partials/card.html" .}}. An empty or missing dir means embedded
+// templates only.
 func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 	custom := make(map[string]string) // layout name → file
 	if dir != "" {
@@ -126,6 +147,9 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 	if err := parse(base, "base"); err != nil {
 		return nil, fmt.Errorf("renderer: parse base template: %w", err)
 	}
+	if err := parsePartials(base, dir); err != nil {
+		return nil, err
+	}
 
 	names := []string{"post", "page", "index", "error", "tag", "tags"}
 	for name := range custom {
@@ -153,29 +177,52 @@ func NewHTMLRendererFromDir(dir string) (*HTMLRenderer, error) {
 	}, nil
 }
 
-// renderMarkdown converts Markdown content to HTML.
+// parsePartials adds the files in dir/partials to t, as partials/<name>.html.
+func parsePartials(t *template.Template, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "partials"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("renderer: read partials: %w", err)
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".html" {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, "partials", e.Name()))
+		if err != nil {
+			return fmt.Errorf("renderer: read partial: %w", err)
+		}
+		if _, err := t.New("partials/" + e.Name()).Parse(string(data)); err != nil {
+			return fmt.Errorf("renderer: parse partial %s: %w", e.Name(), err)
+		}
+	}
+	return nil
+}
+
+// RenderMarkdown converts Markdown content to HTML.
 // The result is trusted goldmark output and may be wrapped in template.HTML.
-func (r *HTMLRenderer) renderMarkdown(content string) (template.HTML, error) {
+func (r *HTMLRenderer) RenderMarkdown(content string) (template.HTML, error) {
 	var buf bytes.Buffer
-	if err := r.md.Convert([]byte(content), &buf); err != nil {
+	if err := convert(r.md, content, &buf); err != nil {
 		return "", fmt.Errorf("renderer: markdown conversion: %w", err)
 	}
 	// goldmark output is trusted HTML — safe to wrap in template.HTML.
 	return template.HTML(buf.String()), nil //nolint:gosec
 }
 
-// RenderMarkdown converts Markdown to HTML, for uses outside a page such as the feed.
-func (r *HTMLRenderer) RenderMarkdown(content string) (string, error) {
-	html, err := r.renderMarkdown(content)
-	return string(html), err
-}
-
 // Render converts a Page to HTML bytes using the appropriate layout template.
-// It does not mutate the passed page.
+// It does not change the page. Its ContentHTML is used if it is set.
 func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
-	contentHTML, err := r.renderMarkdown(page.Content)
-	if err != nil {
-		return nil, fmt.Errorf("renderer: render page %q: %w", page.Title, err)
+	contentHTML := page.ContentHTML
+	if contentHTML == "" {
+		var err error
+		if contentHTML, err = r.RenderMarkdown(page.Content); err != nil {
+			return nil, fmt.Errorf("renderer: render page %q: %w", page.Title, err)
+		}
 	}
 
 	layout := page.Layout
@@ -198,6 +245,7 @@ func (r *HTMLRenderer) execute(layout, urlPath string, data TemplateData) ([]byt
 		return nil, fmt.Errorf("renderer: unknown layout %q", layout)
 	}
 	data.Pages, data.Tags, data.AssetVersion = r.Pages, r.Tags, r.AssetVersion
+	data.Labels, data.urlPath = data.Site.Text(), urlPath
 	if urlPath != "" {
 		data.Canonical = data.Site.PublicURL(urlPath)
 	}
@@ -205,27 +253,32 @@ func (r *HTMLRenderer) execute(layout, urlPath string, data TemplateData) ([]byt
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
 		return nil, fmt.Errorf("renderer: execute template %q: %w", layout+".html", err)
 	}
-	return addPrefix(buf.Bytes(), data.Site.PathPrefix()), nil
+	return addPrefix(buf.Bytes(), data.Site), nil
 }
 
-// rootLink matches attributes that hold a link from the root of the site.
-var rootLink = regexp.MustCompile(`(\s(?:href|src|action|poster)=["'])(/[^"']*)`)
+var (
+	// rootLink matches attributes that hold a link from the root of the site.
+	rootLink = regexp.MustCompile(`(\s(?:href|src|action|poster)=["'])(/[^"']*)`)
+	// srcset matches attributes with a list of images, and srcsetLink the links
+	// from the root of the site in it.
+	srcset     = regexp.MustCompile(`\ssrcset=(?:"[^"]*"|'[^']*')`)
+	srcsetLink = regexp.MustCompile(`((?:["']|,)\s*)(/[^\s,"']*)`)
+)
 
 // addPrefix makes links from the root of the site work for a site below a path.
 // Doing this on the finished HTML covers templates and Markdown alike. Quotes in
 // text are escaped, so only attributes match.
-func addPrefix(html []byte, prefix string) []byte {
-	if prefix == "" {
+func addPrefix(html []byte, site *config.SiteConfig) []byte {
+	if site.PathPrefix() == "" {
 		return html
 	}
-	return rootLink.ReplaceAllFunc(html, func(m []byte) []byte {
+	siteLink := site.SiteLinks()
+	fix := func(m []byte) []byte {
 		i := bytes.IndexByte(m, '/')
-		link := string(m[i:])
-		if strings.HasPrefix(link, "//") || link == prefix || strings.HasPrefix(link, prefix+"/") {
-			return m
-		}
-		return []byte(string(m[:i]) + prefix + link)
-	})
+		return append(bytes.Clone(m[:i]), siteLink(string(m[i:]))...)
+	}
+	html = rootLink.ReplaceAllFunc(html, fix)
+	return srcset.ReplaceAllFunc(html, func(m []byte) []byte { return srcsetLink.ReplaceAllFunc(m, fix) })
 }
 
 // indexItems returns the pages that the homepage lists.
@@ -287,9 +340,10 @@ func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, 
 // RenderTag renders the page that lists the pages of one tag, or the page that
 // lists all tags if tag is nil.
 func (r *HTMLRenderer) RenderTag(tag *model.Tag, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
-	layout, title, urlPath := "tags", "Tags", "/tags/"
+	text := cfg.Text()
+	layout, title, urlPath := "tags", text["tags"], "/tags/"
 	if tag != nil {
-		layout, title, urlPath = "tag", "Tag: "+tag.Name, tag.URLPath
+		layout, title, urlPath = "tag", text["tag"]+": "+tag.Name, tag.URLPath
 	}
 	return r.execute(layout, urlPath, TemplateData{
 		Site:     cfg,
@@ -300,15 +354,13 @@ func (r *HTMLRenderer) RenderTag(tag *model.Tag, cfg *config.SiteConfig, navItem
 }
 
 // RenderError renders an HTTP error page.
-// title and message are internal constants, not user-supplied content.
 func (r *HTMLRenderer) RenderError(title, message string, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
 	return r.execute("error", "", TemplateData{
 		Site:     cfg,
 		NavItems: navItems,
 		Page: &pageView{
-			Page: &model.Page{FrontMatter: model.FrontMatter{Title: title}},
-			// message is a hardcoded internal string — safe to wrap as template.HTML.
-			ContentHTML: template.HTML("<p>" + message + "</p>"), //nolint:gosec
+			Page:        &model.Page{FrontMatter: model.FrontMatter{Title: title}},
+			ContentHTML: template.HTML("<p>" + template.HTMLEscapeString(message) + "</p>"), //nolint:gosec
 		},
 	})
 }

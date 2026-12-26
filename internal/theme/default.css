@@ -111,9 +111,41 @@ ul.tags li::before { content: "["; color: var(--secondary-color); position: stat
 }
 .site-content {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
+
+@media screen and (max-width: 40rem) {
+  .nav-left .site-wrapper,
+  .nav-right .site-wrapper {
+    flex-direction: column;
+  }
+  .sidebar,
+  .nav-right .sidebar {
+    width: auto;
+    border: none;
+    border-bottom: 1px solid var(--secondary-color);
+  }
+  .site-content > .container { width: 100%; padding: 0 var(--global-space); }
+}
+
+/* Current page in the menu */
+.terminal-menu li a[aria-current]:not(.btn),
+.sidebar a[aria-current] {
+  color: var(--font-color);
+  text-decoration: underline;
+}
+
+/* Shown only when it has the keyboard focus */
+.skip-link {
+  position: absolute;
+  left: -100vw;
+  padding: var(--global-space);
+  background: var(--primary-color);
+  color: var(--invert-font-color);
+}
+.skip-link:focus { left: var(--global-space); top: var(--global-space); z-index: 1; }
 
 /* Breadcrumb navigation */
 .breadcrumb {
@@ -158,3 +190,6 @@ ul.tags li::before { content: "["; color: var(--secondary-color); position: stat
 .chroma .l, .chroma .m, .chroma .mb, .chroma .mf, .chroma .mh, .chroma .mi, .chroma .il, .chroma .mo, .chroma .se { color: #b99aff; }
 .chroma .ge { font-style: italic; }
 .chroma .gs { font-weight: bold; }
+
+/* Footnotes: keep the number and the text on one line */
+.footnotes li > p { display: inline; }

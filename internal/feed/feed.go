@@ -4,17 +4,22 @@ package feed
 import (
 	"encoding/xml"
 	"fmt"
+	"html"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
 	"github.com/ddelsizov/skynet-ssg/internal/config"
 )
 
-// Entry is one post in the feed. HTML may use links that start at the site root.
+// Entry is one post in the feed. HTML may use relative links and links that
+// start at the site root.
 type Entry struct {
 	Title   string
 	URLPath string
 	Date    time.Time
+	Updated time.Time // last change; zero means Date
 	Summary string
 	HTML    string
 	Tags    []string
@@ -38,6 +43,7 @@ type atomEntry struct {
 	Title      string     `xml:"title"`
 	ID         string     `xml:"id"`
 	Link       link       `xml:"link"`
+	Published  string     `xml:"published"`
 	Updated    string     `xml:"updated"`
 	Categories []category `xml:"category"`
 	Summary    string     `xml:"summary,omitempty"`
@@ -68,18 +74,16 @@ func Atom(cfg *config.SiteConfig, entries []Entry) ([]byte, error) {
 		Updated: time.Unix(0, 0).UTC().Format(time.RFC3339),
 		Author:  author,
 	}
-	if len(entries) > 0 {
-		f.Updated = entries[0].Date.UTC().Format(time.RFC3339)
-	}
-	// Feed readers have no site root, so root links need the full address.
-	// Links that start with // already name a host.
-	// Links that already start with the path of the site must not get it twice.
-	pairs := []string{`="//`, `="//`}
-	if prefix := cfg.PathPrefix(); prefix != "" {
-		pairs = append(pairs, `="`+prefix+`/`, `="`+base+`/`)
-	}
-	absolute := strings.NewReplacer(append(pairs, `="/`, `="`+base+`/`)...)
+	var newest time.Time
+	siteLink := cfg.SiteLinks()
 	for _, e := range entries {
+		if e.Updated.IsZero() {
+			e.Updated = e.Date
+		}
+		if e.Updated.After(newest) {
+			newest = e.Updated
+			f.Updated = newest.UTC().Format(time.RFC3339)
+		}
 		var categories []category
 		for _, tag := range e.Tags {
 			categories = append(categories, category{Term: tag})
@@ -88,10 +92,11 @@ func Atom(cfg *config.SiteConfig, entries []Entry) ([]byte, error) {
 			Title:      e.Title,
 			ID:         base + e.URLPath,
 			Link:       link{Href: base + e.URLPath},
-			Updated:    e.Date.UTC().Format(time.RFC3339),
+			Published:  e.Date.UTC().Format(time.RFC3339),
+			Updated:    e.Updated.UTC().Format(time.RFC3339),
 			Categories: categories,
 			Summary:    e.Summary,
-			Content:    &text{Type: "html", Body: absolute.Replace(e.HTML)},
+			Content:    &text{Type: "html", Body: absolute(e.HTML, base+e.URLPath, siteLink)},
 		})
 	}
 	out, err := xml.MarshalIndent(f, "", "  ")
@@ -99,4 +104,29 @@ func Atom(cfg *config.SiteConfig, entries []Entry) ([]byte, error) {
 		return nil, fmt.Errorf("feed: %w", err)
 	}
 	return append([]byte(xml.Header), out...), nil
+}
+
+// linkAttr matches attributes that hold a link. Quotes in text are escaped, so
+// only attributes match.
+var linkAttr = regexp.MustCompile(`(\s(?:href|src)=")([^"]+)`)
+
+// absolute gives links their full address, as feed readers do not know that of
+// the page. page is the address of the post.
+func absolute(body, page string, siteLink func(string) string) string {
+	base, err := url.Parse(page)
+	if err != nil {
+		return body
+	}
+	return linkAttr.ReplaceAllStringFunc(body, func(m string) string {
+		start := strings.IndexByte(m, '"') + 1
+		link := html.UnescapeString(m[start:])
+		if strings.HasPrefix(link, "//") { // names a host already
+			return m
+		}
+		u, err := url.Parse(siteLink(link))
+		if err != nil || u.IsAbs() {
+			return m
+		}
+		return m[:start] + html.EscapeString(base.ResolveReference(u).String())
+	})
 }

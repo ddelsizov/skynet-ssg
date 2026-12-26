@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/ddelsizov/skynet-ssg/internal/labels"
 	"github.com/ddelsizov/skynet-ssg/internal/strictyaml"
 )
 
@@ -34,6 +35,8 @@ type SiteConfig struct {
 	Index          IndexConfig `yaml:"index"`
 	ThemeCredit    string      `yaml:"theme_credit"`     // display name; "" = Terminal CSS default; "none" = hide
 	ThemeCreditURL string      `yaml:"theme_credit_url"` // optional link for the credit
+
+	Labels map[string]string `yaml:"labels"` // replaces words of the built-in templates; see package labels
 
 	// Warnings describes settings that have no effect, such as unknown fields.
 	Warnings []string `yaml:"-"`
@@ -75,7 +78,12 @@ func check(cfg *SiteConfig) (warnings []string) {
 	if u, err := url.Parse(cfg.BaseURL); cfg.BaseURL != "" && (err != nil || u.Scheme == "" || u.Host == "") {
 		warnings = append(warnings, fmt.Sprintf("base_url is %q; it must be a full address such as https://example.com", cfg.BaseURL))
 	}
-	return warnings
+	return append(warnings, labels.Check(cfg.Labels)...)
+}
+
+// Text returns the words of the built-in templates in the language of the site.
+func (c *SiteConfig) Text() map[string]string {
+	return labels.For(c.Language, c.Labels)
 }
 
 // applyDefaults fills in zero-value fields with their documented defaults.

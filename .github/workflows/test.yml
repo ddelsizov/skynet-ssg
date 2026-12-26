@@ -4,12 +4,44 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 5 * * 1" # for new entries in the vulnerability database
 
 permissions:
   contents: read
 
 jobs:
   test:
+    name: Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest }
+          - { name: macOS, os: macos-latest }
+          # The oldest version that go.mod allows.
+          - { name: oldest Go, os: ubuntu-latest, go: 1.26.x }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      # "local" keeps Go from switching to the newer version in go.mod. Only for
+      # the oldest version, as it also makes setup-go ignore the toolchain line.
+      GOTOOLCHAIN: ${{ matrix.go && 'local' || 'auto' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          go-version-file: ${{ !matrix.go && 'go.mod' || '' }}
+      - run: go version
+      - run: go mod tidy -diff
+      - run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      # Builds the sample site, then runs all tests with the race detector.
+      - run: bash scripts/smoke_test.sh
+
+  vulnerabilities:
+    name: Known vulnerabilities
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -17,7 +49,4 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go mod tidy -diff
-      - run: go vet ./...
-      # Builds the sample site, then runs all tests with the race detector.
-      - run: bash scripts/smoke_test.sh
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

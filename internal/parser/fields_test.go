@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,5 +104,45 @@ func TestAddDate(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(p); string(got) != flow {
 		t.Errorf("file changed: %s", got)
+	}
+}
+
+func TestParse_Dates(t *testing.T) {
+	for in, want := range map[string]string{
+		"2024-01-02":                "2024-01-02T00:00:00Z",
+		"2024-01-02 09:30":          "2024-01-02T09:30:00Z",
+		"2024-01-02 09:30:15":       "2024-01-02T09:30:15Z",
+		"2024-01-02 09:30:15 +0200": "2024-01-02T09:30:15+02:00",
+		"2024-01-02T09:30:15+02:00": "2024-01-02T09:30:15+02:00",
+		"2024-01-02T09:30:15.5Z":    "2024-01-02T09:30:15Z",
+		`"2024-01-02"`:              "2024-01-02T00:00:00Z",
+	} {
+		page, err := parseString(t, "p.yaml", "title: T\ncontent: x\ndate: "+in+"\n")
+		if err != nil {
+			t.Errorf("%s: %v", in, err)
+		} else if got := page.Date.Format(time.RFC3339); got != want {
+			t.Errorf("%s = %s, want %s", in, got, want)
+		}
+	}
+	if _, err := parseString(t, "p.yaml", "title: T\ncontent: x\ndate: soon\n"); err == nil || !strings.Contains(err.Error(), `line 3: "soon" is not a date`) {
+		t.Errorf("unclear error: %v", err)
+	}
+}
+
+func TestParse_FileNameWithoutAddress(t *testing.T) {
+	for _, name := range []string{"...yaml", " .yaml"} {
+		if page, err := parseString(t, name, "title: T\ncontent: x\n"); err == nil {
+			t.Errorf("%q got the address %s", name, page.URLPath)
+		}
+	}
+}
+
+func TestParse_MarkdownLineNumbers(t *testing.T) {
+	page, err := parseString(t, "p.md", "---\ntitle: T\nauthor: me\n---\nx\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{`line 3: unknown field "author" is ignored`}; !slices.Equal(page.Warnings, want) {
+		t.Errorf("warnings = %q, want %q", page.Warnings, want)
 	}
 }

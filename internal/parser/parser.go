@@ -1,30 +1,42 @@
 package parser
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 
 	"github.com/ddelsizov/skynet-ssg/internal/model"
 	"github.com/ddelsizov/skynet-ssg/internal/strictyaml"
 )
 
-// ErrMissingTitle is returned when a source file does not contain a title field.
-var ErrMissingTitle = errors.New("parser: missing required field \"title\"")
+var (
+	// ErrMissingTitle is returned when a source file does not contain a title field.
+	ErrMissingTitle = errors.New("parser: missing required field \"title\"")
+	// ErrNotPage is returned for a file that does not look like a post or page
+	// at all: YAML without both title and content, or Markdown without a title
+	// in its front matter.
+	ErrNotPage = errors.New("parser: not a post or page")
+	// ErrNoFrontMatter is returned for Markdown that does not start with front matter.
+	ErrNoFrontMatter = fmt.Errorf("%w: no front matter (a block between two --- lines) at the top", ErrNotPage)
+)
 
 // Parser reads a source file and returns a parsed Page.
 type Parser interface {
 	Parse(path string) (*model.Page, error)
 }
 
-// YAMLParser is the concrete Parser. It is stateless and safe for concurrent use.
+// YAMLParser is the concrete Parser. It reads YAML files with a content field
+// and Markdown files with YAML front matter. It is stateless and safe for
+// concurrent use.
 type YAMLParser struct{}
 
 // NewYAMLParser returns a new YAMLParser.
@@ -35,7 +47,8 @@ func NewYAMLParser() *YAMLParser {
 // rawPage is the full YAML document structure.
 type rawPage struct {
 	Title   string    `yaml:"title"`
-	Date    time.Time `yaml:"date"`
+	Date    dateValue `yaml:"date"`
+	Updated dateValue `yaml:"updated"`
 	Layout  string    `yaml:"layout"`
 	Tags    tagList   `yaml:"tags"`
 	Draft   bool      `yaml:"draft"`
@@ -45,6 +58,50 @@ type rawPage struct {
 	Summary string         `yaml:"summary"`
 	Order   int            `yaml:"order"`
 	Params  map[string]any `yaml:"params"`
+}
+
+// dateValue is a date with an optional time and time zone.
+type dateValue struct {
+	time.Time
+	hasZone bool
+}
+
+var (
+	zoneFormats = []string{
+		"2006-1-2T15:4:5Z07:00", "2006-1-2t15:4:5z07:00", "2006-1-2 15:4:5Z07:00", "2006-1-2 15:4:5 Z07:00",
+		"2006-1-2 15:4:5 -0700", "2006-1-2 15:4:5 -07", "2006-1-2 15:4 -0700", "2006-1-2 15:4 Z07:00", "2006-1-2T15:4Z07:00",
+	}
+	plainFormats = []string{"2006-1-2", "2006-1-2 15:4", "2006-1-2 15:4:5", "2006-1-2T15:4", "2006-1-2T15:4:5"}
+)
+
+func (d *dateValue) UnmarshalYAML(n *yaml.Node) error {
+	*d = dateValue{}
+	if n.Tag == "!!null" || n.Kind == yaml.ScalarNode && n.Value == "" {
+		return nil
+	}
+	if n.Kind == yaml.ScalarNode {
+		for _, f := range zoneFormats {
+			if t, err := time.Parse(f, n.Value); err == nil {
+				*d = dateValue{t, true}
+				return nil
+			}
+		}
+		for _, f := range plainFormats {
+			if t, err := time.Parse(f, n.Value); err == nil {
+				d.Time = t
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("line %d: %q is not a date; write it like 2024-01-15 or 2024-01-15 09:30", n.Line, n.Value)
+}
+
+// instant returns the moment that d means. Without a time zone it is local time.
+func (d dateValue) instant() time.Time {
+	if d.hasZone || d.IsZero() {
+		return d.Time
+	}
+	return time.Date(d.Year(), d.Month(), d.Day(), d.Hour(), d.Minute(), d.Second(), 0, time.Local)
 }
 
 // tagList accepts a YAML list, or one string with commas between the tags.
@@ -70,17 +127,44 @@ func (l *tagList) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Parse reads the YAML file at path and returns a *model.Page.
+// datedName matches the file names of Jekyll posts, such as 2024-01-15-hello.
+var datedName = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})-(.+)$`)
+
+// Parse reads the YAML or Markdown file at path and returns a *model.Page.
 // It validates that title and content are present.
 func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("parser: read %s: %w", path, err)
 	}
+	markdown := filepath.Ext(path) == ".md"
+	var body []byte
+	if markdown {
+		var ok bool
+		if data, body, ok = splitFrontMatter(data); !ok {
+			return nil, ErrNoFrontMatter
+		}
+	}
+	if err := checkIsPage(data, markdown); err != nil {
+		return nil, err
+	}
 	var raw rawPage
 	unknown, err := strictyaml.Unmarshal(data, &raw)
 	if err != nil {
 		return nil, fmt.Errorf("parser: unmarshal yaml: %w", err)
+	}
+	var warnings []string
+	for _, u := range unknown {
+		warnings = append(warnings, u+" is ignored")
+	}
+	if markdown {
+		if raw.Content != "" {
+			warnings = append(warnings, "the content field is ignored; the content is the text below the front matter")
+		}
+		raw.Content = strings.TrimSpace(string(body))
+		if raw.Content != "" {
+			raw.Content = string(body) // spaces at the start can mean a code block
+		}
 	}
 	if raw.Title == "" {
 		return nil, fmt.Errorf("%w in %s", ErrMissingTitle, path)
@@ -88,24 +172,48 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	if raw.Content == "" {
 		return nil, fmt.Errorf("parser: missing required field \"content\" in %s", path)
 	}
+
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	inPosts := inDir(path, "_posts")
+	if markdown && inPosts {
+		// Posts from Jekyll have no layout field at times, and their date in the name.
+		if raw.Layout == "" {
+			raw.Layout = "post"
+		}
+		if m := datedName.FindStringSubmatch(name); m != nil {
+			if t, err := time.Parse(time.DateOnly, m[1]); err == nil {
+				name = m[2]
+				if raw.Date.IsZero() {
+					raw.Date.Time = t
+				}
+			}
+		}
+	}
 	if raw.Layout == "" {
 		raw.Layout = "page"
+		if inPosts {
+			warnings = append(warnings, "published as a page, because it has no layout; for a post, add layout: post")
+		}
 	}
 
 	if raw.Parent == "." || raw.Parent == ".." || strings.ContainsAny(raw.Parent, `/\`) {
 		return nil, fmt.Errorf("parser: parent %q in %s must be the slug of a page", raw.Parent, path)
 	}
 
-	slug := slugify(filepath.Base(path))
+	slug := slugify(name)
+	if strings.Trim(slug, ".") == "" {
+		return nil, fmt.Errorf("parser: the file name of %s gives no address; rename it", path)
+	}
 
 	page := &model.Page{
 		FrontMatter: model.FrontMatter{
-			Title:  raw.Title,
-			Date:   raw.Date,
-			Layout: raw.Layout,
-			Tags:   raw.Tags,
-			Draft:  raw.Draft,
-			Parent: raw.Parent,
+			Title:   raw.Title,
+			Date:    raw.Date.Time,
+			Updated: raw.Updated.Time,
+			Layout:  raw.Layout,
+			Tags:    raw.Tags,
+			Draft:   raw.Draft || inDir(path, "_drafts"),
+			Parent:  raw.Parent,
 
 			Summary: raw.Summary,
 			Order:   raw.Order,
@@ -114,27 +222,85 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 		Content:    raw.Content,
 		SourcePath: path,
 		Slug:       slug,
-
-		UnknownFields: unknown,
+		PublishAt:  raw.Date.instant(),
+		Warnings:   warnings,
 	}
-	// Set URLPath and OutputPath based on layout and optional parent slug.
-	switch raw.Layout {
-	case "post":
-		page.URLPath = "/posts/" + escapeSlug(slug) + "/"
-		page.OutputPath = filepath.Join("posts", slug, "index.html")
-	default:
-		if raw.Parent != "" {
-			page.URLPath = "/pages/" + escapeSlug(raw.Parent) + "/" + escapeSlug(slug) + "/"
-			page.OutputPath = filepath.Join("pages", raw.Parent, slug, "index.html")
-		} else {
-			page.URLPath = "/pages/" + escapeSlug(slug) + "/"
-			page.OutputPath = filepath.Join("pages", slug, "index.html")
-		}
-	}
+	SetAddress(page, raw.Parent)
 	return page, nil
 }
 
-// AddDate adds a date field to the YAML file at path, which must not have one,
+// SetAddress sets URLPath and OutputPath from the layout and slug of a page,
+// below the page with the slug parent, or at the top if parent is empty.
+func SetAddress(page *model.Page, parent string) {
+	switch {
+	case page.Layout == "post":
+		page.URLPath = "/posts/" + escapeSlug(page.Slug) + "/"
+		page.OutputPath = filepath.Join("posts", page.Slug, "index.html")
+	case parent != "":
+		page.URLPath = "/pages/" + escapeSlug(parent) + "/" + escapeSlug(page.Slug) + "/"
+		page.OutputPath = filepath.Join("pages", parent, page.Slug, "index.html")
+	default:
+		page.URLPath = "/pages/" + escapeSlug(page.Slug) + "/"
+		page.OutputPath = filepath.Join("pages", page.Slug, "index.html")
+	}
+}
+
+// inDir reports whether the file at path is somewhere below a directory called name.
+func inDir(path, name string) bool {
+	return slices.Contains(strings.Split(filepath.ToSlash(filepath.Dir(path)), "/"), name)
+}
+
+// checkIsPage returns ErrNotPage if data is valid YAML for something else.
+func checkIsPage(data []byte, markdown bool) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return fmt.Errorf("parser: unmarshal yaml: %w", err)
+	}
+	if len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
+		for i, n := range doc.Content[0].Content {
+			if i%2 == 0 && (n.Value == "title" || !markdown && n.Value == "content") {
+				return nil
+			}
+		}
+	}
+	if markdown {
+		return fmt.Errorf("%w: missing required field \"title\"", ErrNotPage)
+	}
+	return fmt.Errorf("%w: missing required fields \"title\" and \"content\"", ErrNotPage)
+}
+
+// splitFrontMatter splits a Markdown file into the front matter, with its first
+// --- line so that line numbers stay right, and the text below. Line ends
+// and everything else stay as they are, except for the closing line.
+func splitFrontMatter(data []byte) (front, body []byte, ok bool) {
+	front, _, body, ok = cutFrontMatter(data)
+	return front, body, ok
+}
+
+func cutFrontMatter(data []byte) (front, end, body []byte, ok bool) {
+	pos := 0
+	for first := true; pos < len(data); first = false {
+		next := len(data)
+		if i := bytes.IndexByte(data[pos:], '\n'); i >= 0 {
+			next = pos + i + 1
+		}
+		line := data[pos:next]
+		if first {
+			line = bytes.TrimPrefix(line, []byte("\ufeff"))
+		}
+		isMark := string(bytes.TrimRight(line, " \t\r\n")) == "---"
+		if first && !isMark {
+			return nil, nil, nil, false
+		}
+		if !first && isMark {
+			return data[:pos], data[pos:next], data[next:], true
+		}
+		pos = next
+	}
+	return nil, nil, nil, false
+}
+
+// AddDate adds a date field to the source file at path, which must not have one,
 // or fills in an empty one. The rest of the file stays as it is. If that cannot
 // be done safely, the file is left alone and an error says so.
 func AddDate(path string, date time.Time) error {
@@ -142,18 +308,23 @@ func AddDate(path string, date time.Time) error {
 	if err != nil {
 		return fmt.Errorf("parser: read %s: %w", path, err)
 	}
+	var end, body []byte
+	isFile := true
+	if filepath.Ext(path) == ".md" {
+		data, end, body, isFile = cutFrontMatter(data)
+	}
 	value := date.Format(time.RFC3339)
 	edited, ok := insertDate(data, value)
-	if ok { // read it back: only the date may differ
+	if ok = ok && isFile; ok { // read it back: only the date may differ
 		var before, after rawPage
 		ok = yaml.Unmarshal(data, &before) == nil && yaml.Unmarshal(edited, &after) == nil && after.Date.Equal(date)
-		before.Date, after.Date = time.Time{}, time.Time{}
+		before.Date, after.Date = dateValue{}, dateValue{}
 		ok = ok && reflect.DeepEqual(before, after)
 	}
 	if !ok {
 		return fmt.Errorf("parser: %s has no date and it could not be added; add this line yourself: date: %s", path, value)
 	}
-	if err := os.WriteFile(path, edited, 0644); err != nil {
+	if err := os.WriteFile(path, slices.Concat(edited, end, body), 0644); err != nil {
 		return fmt.Errorf("parser: add date to %s: %w", path, err)
 	}
 	return nil
@@ -200,10 +371,8 @@ func escapeSlug(slug string) string {
 }
 
 // slugify converts a filename (without extension) to a URL-safe slug.
-// It strips the .yaml extension, lowercases the result, and replaces
-// whitespace runs with a single hyphen.
+// It lowercases the name and replaces whitespace runs with a single hyphen.
 func slugify(name string) string {
-	name = strings.TrimSuffix(name, ".yaml")
 	name = strings.ToLower(name)
 	name = strings.Join(strings.Fields(name), "-")
 	return name
