@@ -1,25 +1,25 @@
 {{define "content"}}
 {{$show := or .Site.Index.Show "posts"}}
 <section class="post-list">
-    <h1>{{if eq $show "pages"}}Pages{{else if eq $show "all"}}Posts &amp; Pages{{else}}Posts{{end}}</h1>
+    <h1>{{if eq $show "pages"}}{{.Labels.pages}}{{else if eq $show "all"}}{{.Labels.posts_and_pages}}{{else}}{{.Labels.posts}}{{end}}</h1>
     {{if .Items}}
     <ul>
         {{range .Items}}
         <li>
             <a href="{{.URLPath}}">{{.Title}}</a>
-            {{if and (ne $show "pages") (not .Date.IsZero)}}<time datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</time>{{end}}
+            {{if and (ne $show "pages") (not .Date.IsZero)}}<time datetime="{{.Date.Format "2006-01-02"}}">{{$.FormatDate .Date}}</time>{{end}}
         </li>
         {{end}}
     </ul>
     {{else}}
-    <p>No content yet.</p>
+    <p>{{.Labels.empty}}</p>
     {{end}}
 </section>
 {{with .Pager}}
-<nav class="pager">
-    {{if .PrevURL}}<a href="{{.PrevURL}}" rel="prev">← Newer</a>{{end}}
-    <span>Page {{.Number}} of {{.Total}}</span>
-    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older →</a>{{end}}
+<nav class="pager" aria-label="{{$.Labels.pages}}">
+    {{if .PrevURL}}<a href="{{.PrevURL}}" rel="prev">{{$.Labels.newer}}</a>{{end}}
+    <span>{{$.PageOf}}</span>
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">{{$.Labels.older}}</a>{{end}}
 </nav>
 {{end}}
 {{end}}

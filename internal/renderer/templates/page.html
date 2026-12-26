@@ -1,7 +1,7 @@
 {{define "content"}}
 {{if .Page.ParentPage}}
-<nav class="breadcrumb">
-  <a href="/">Home</a> &rsaquo;
+<nav class="breadcrumb" aria-label="{{.Labels.breadcrumb}}">
+  <a href="/">{{.Labels.home}}</a> &rsaquo;
   <a href="{{.Page.ParentPage.URLPath}}">{{.Page.ParentPage.Title}}</a> &rsaquo;
   {{.Page.Title}}
 </nav>
@@ -19,7 +19,7 @@
 </article>
 {{if .Page.Children}}
 <section class="subpages">
-  <h2>Subpages</h2>
+  <h2>{{.Labels.subpages}}</h2>
   <ul>
     {{range .Page.Children}}
     <li><a href="{{.URLPath}}">{{.Title}}</a></li>

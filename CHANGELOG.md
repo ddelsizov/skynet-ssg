@@ -2,6 +2,46 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [0.4.0] — 2026-12-26
+
+### Added
+- Markdown files (`.md`) with front matter, next to `.yaml` files. Post names from Jekyll (`2024-01-15-hello.md`) and `_drafts/` work
+- `new post` and `new page` commands
+- `static/`: files for the root of the site, such as `CNAME` and `favicon.ico`. It can replace `.htaccess` and the error pages
+- `updated` field, shown on posts and used in the feed and the sitemap
+- Dates without seconds, and with a time zone after a space
+- Every heading has an `id`; web addresses become links; footnotes
+- Menus, dates and messages in Bulgarian with `language: bg`; `labels` in `site.yaml` replaces any of them
+- `templates/partials/` for parts that several templates use; `.ContentHTML` of pages in lists; `.FormatDate`, `.IsCurrent` and `.Labels`
+- The sidebar moves to the top on small screens; the menu marks the current page; a link to skip to the content
+- Warnings about long automatic menus, files such as `CNAME` in the wrong place, YAML files in `_posts/` without a layout, and text after a second `---`
+- Attestations for release binaries
+
+### Changed
+- Posts with a future date are left out until then. Use `--future` to publish them
+- The automatic menu leaves out subpages. List them in `nav.pages` to keep them
+- `.md` files with a title in their front matter are now published. Add `draft: true` to those that should not be
+- A page whose parent is missing, a draft or a subpage itself is published at the top level, as nothing was at the address above it
+- YAML files without `title` and `content` stop the build only in `_posts/`, `pages/` and `_drafts/`; elsewhere they are left out
+- `init` creates Markdown files
+- Needs Go 1.26 to build. Releases are built with Go 1.27.5, as 1.25 gets no security fixes any more
+- The YAML library is now `go.yaml.in/yaml/v3`, as `gopkg.in/yaml.v3` is no longer maintained
+- Code highlighting no longer uses `goldmark-highlighting`. Its options after the language, such as `{hl_lines=[1]}`, have no effect any more
+- If you have your own `theme.css`, add rules for `.skip-link`; see the README
+
+### Fixed
+- A source directory that is a symbolic link gave an empty site and removed all published pages. Links are now followed, and a build that finds no content at all stops
+- After a failed build, a post that was then drafted or deleted could stay online. Now nothing changes until all pages are rendered
+- An output directory that is the source directory, or inside `assets/` and the like, replaced source files
+- `serve`, and builds to another directory, read the output of earlier builds as source
+- Links were wrong if the path of `base_url` is `/tags`, `/posts`, `/pages` or `/assets`
+- Links in `srcset` did not get the path of `base_url`
+- Relative links in the feed led nowhere
+- A file in `assets/` that became a directory, or the other way round, broke every build
+- Large assets are no longer read into memory
+- A slow download could freeze `serve`; a `base_url` path with escaped characters did not work in it
+- `install.sh` works from any directory, and `go install` gives the right version
+
 ## [0.3.0] — 2026-12-25
 
 ### Added

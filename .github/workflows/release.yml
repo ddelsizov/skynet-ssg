@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write # to sign the attestations
+  attestations: write
 
 jobs:
   release:
@@ -19,6 +21,10 @@ jobs:
           go-version-file: go.mod
       - run: bash scripts/smoke_test.sh
       - run: bash scripts/build_release.sh "$GITHUB_REF_NAME"
+      # Proves that the binaries were built here: gh attestation verify <file> --repo <this repository>
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/skynet-ssg-*
       - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file dist/notes.md dist/skynet-ssg-* dist/checksums.txt
         env:
           GH_TOKEN: ${{ github.token }}

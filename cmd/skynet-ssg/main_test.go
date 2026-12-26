@@ -5,10 +5,12 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -33,6 +35,9 @@ func write(t *testing.T, path, body string) {
 func TestInitAndBuild(t *testing.T) {
 	src, out := filepath.Join(t.TempDir(), "s"), t.TempDir()
 	if err := run(t, "init", src, "--name", "Mine"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(src, "pages/about.md")); err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(src, "pages/about.yaml"), "title: Edited\ncontent: x\n")
@@ -67,7 +72,7 @@ func TestServe(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	logR, logW := io.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, src, "127.0.0.1:0", logW); logW.Close() }()
+	go func() { done <- serve(ctx, src, "127.0.0.1:0", false, logW); logW.Close() }()
 	urls := make(chan string, 1)
 	go func() {
 		re := regexp.MustCompile(`serving (http://[^/]+)/sub/`)
@@ -140,5 +145,90 @@ func TestServe(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("serve: %v", err)
+	}
+}
+
+func TestNew(t *testing.T) {
+	src, out := t.TempDir(), t.TempDir()
+	for _, args := range [][]string{{"post", `Здравей: "свят"`}, {"page", "About us"}, {"post", "Later", "--draft"}} {
+		if err := run(t, append([]string{"new", args[0], args[1], src}, args[2:]...)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(t, "new", "page", "about  us", src); err == nil {
+		t.Error("an existing page was replaced")
+	}
+	if err := run(t, "build", src, "-o", out); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(out, "posts/здравей-свят/index.html")); err != nil || !strings.Contains(string(data), "Здравей: &#34;свят&#34;") {
+		t.Errorf("post not published: %v\n%s", err, data)
+	}
+	if _, err := os.Stat(filepath.Join(out, "pages/about-us/index.html")); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "posts/later")); err == nil {
+		t.Error("the draft was published")
+	}
+}
+
+// slowWriter is a client that stops reading.
+type slowWriter struct {
+	http.ResponseWriter
+	started, resume chan struct{}
+	once            sync.Once
+}
+
+func (w *slowWriter) Write(b []byte) (int, error) {
+	w.once.Do(func() { close(w.started); <-w.resume })
+	return w.ResponseWriter.Write(b)
+}
+
+func TestPreview_SlowClientAndEscapedPrefix(t *testing.T) {
+	src := t.TempDir()
+	write(t, filepath.Join(src, "site.yaml"), "base_url: https://e.com/my%20site\n")
+	write(t, filepath.Join(src, "pages/a.yaml"), "title: A\ncontent: x\n")
+	write(t, filepath.Join(src, "assets/a.txt"), "asset")
+	p := &preview{sourceDir: src, dir: t.TempDir(), log: io.Discard, changed: make(chan struct{})}
+	p.rebuild(t.Context())
+
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, httptest.NewRequest("GET", "/my%20site/pages/a/", nil))
+	if rec.Code != 200 {
+		t.Errorf("escaped prefix: status %d", rec.Code)
+	}
+
+	slow := &slowWriter{ResponseWriter: httptest.NewRecorder(), started: make(chan struct{}), resume: make(chan struct{})}
+	sent := make(chan struct{})
+	go func() {
+		p.ServeHTTP(slow, httptest.NewRequest("GET", "/my%20site/assets/a.txt", nil))
+		close(sent)
+	}()
+	<-slow.started
+	built := make(chan struct{})
+	go func() { p.rebuild(t.Context()); close(built) }()
+	select {
+	case <-built:
+	case <-time.After(10 * time.Second):
+		t.Error("a slow client blocks the next build")
+	}
+	close(slow.resume)
+	<-sent
+	<-built
+}
+
+func TestSnapshot(t *testing.T) {
+	src := t.TempDir()
+	write(t, filepath.Join(src, "pages/a.yaml"), "a")
+	write(t, filepath.Join(src, "_site/.ssg-published.json"), "[]")
+	before := snapshot(src)
+	write(t, filepath.Join(src, "_site/index.html"), "x")
+	write(t, filepath.Join(src, "pages/.a.swp"), "x")
+	if snapshot(src) != before {
+		t.Error("output and editor files must not count")
+	}
+	write(t, filepath.Join(src, "static/.htaccess"), "x")
+	if snapshot(src) == before {
+		t.Error("hidden static files must count")
 	}
 }

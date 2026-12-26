@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -16,7 +18,19 @@ import (
 )
 
 // version is set at build time via -ldflags "-X main.version=x.y.z"
-var version = "dev"
+var version = ""
+
+// versionName is the version of a release, or what Go recorded for a binary
+// that was built in another way, such as with go install.
+func versionName() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "dev"
+}
 
 func main() {
 	if err := rootCmd().ExecuteContext(context.Background()); err != nil {
@@ -29,7 +43,7 @@ func rootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:     "skynet-ssg",
 		Short:   "A Jekyll-like static site generator",
-		Version: version,
+		Version: versionName(),
 
 		SilenceErrors: true, // main prints the error
 		SilenceUsage:  true, // a failed build is not a usage mistake
@@ -37,12 +51,14 @@ func rootCmd() *cobra.Command {
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(buildCmd())
 	root.AddCommand(serveCmd())
+	root.AddCommand(newCmd())
 	root.AddCommand(initCmd())
 	return root
 }
 
 func buildCmd() *cobra.Command {
 	var outputDir string
+	var future bool
 
 	cmd := &cobra.Command{
 		Use:   "build [source-dir]",
@@ -55,7 +71,7 @@ func buildCmd() *cobra.Command {
 			}
 
 			fmt.Fprintf(os.Stderr, "building %s → %s\n", sourceDir, outputDir)
-			if _, err := buildSite(cmd.Context(), sourceDir, outputDir, false, os.Stderr); err != nil {
+			if _, err := buildSite(cmd.Context(), sourceDir, outputDir, buildFlags{future: future}, os.Stderr); err != nil {
 				return err
 			}
 			fmt.Fprintln(os.Stderr, "done.")
@@ -64,12 +80,17 @@ func buildCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&outputDir, "output", "o", "_site", "output directory")
+	cmd.Flags().BoolVar(&future, "future", false, "publish posts with a date in the future too")
 
 	return cmd
 }
 
+type buildFlags struct {
+	preview, future bool
+}
+
 // buildSite loads the configuration and templates and builds the site once.
-func buildSite(ctx context.Context, sourceDir, outputDir string, preview bool, log io.Writer) (*config.SiteConfig, error) {
+func buildSite(ctx context.Context, sourceDir, outputDir string, flags buildFlags, log io.Writer) (*config.SiteConfig, error) {
 	cfg, err := config.Load(sourceDir)
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
@@ -85,7 +106,8 @@ func buildSite(ctx context.Context, sourceDir, outputDir string, preview bool, l
 		SourceDir: sourceDir,
 		OutputDir: outputDir,
 		Config:    cfg,
-		Preview:   preview,
+		Preview:   flags.preview,
+		Future:    flags.future,
 		Log:       log,
 	})
 }
@@ -110,13 +132,13 @@ func initCmd() *cobra.Command {
 			}
 
 			files := map[string]string{
-				dir + "/site.yaml":               fmt.Sprintf("title: %q\nbase_url: \"http://localhost\"\nauthor: \"\"\n", siteName),
-				dir + "/_posts/hello-world.yaml": "---\ntitle: \"Hello World\"\ndate: 2024-01-01\nlayout: post\ntags: [intro]\ncontent: |\n  Welcome to your new **skynet-ssg** site.\n",
-				dir + "/pages/about.yaml":        "---\ntitle: \"About\"\nlayout: page\ncontent: |\n  This site is built with [skynet-ssg](https://github.com/ddelsizov/skynet-ssg).\n",
+				dir + "/site.yaml":             fmt.Sprintf("title: %q\nbase_url: \"http://localhost\"\nauthor: \"\"\n", siteName),
+				dir + "/_posts/hello-world.md": "---\ntitle: \"Hello World\"\ndate: 2024-01-01\nlayout: post\ntags: [intro]\n---\n\nWelcome to your new **skynet-ssg** site.\n",
+				dir + "/pages/about.md":        "---\ntitle: \"About\"\nlayout: page\n---\n\nThis site is built with [skynet-ssg](https://github.com/ddelsizov/skynet-ssg).\n",
 			}
 			for path, content := range files {
-				if _, err := os.Stat(path); err == nil {
-					continue // already exists — do not overwrite
+				if exists(path) {
+					continue // do not overwrite
 				}
 				if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 					return fmt.Errorf("init: write %s: %w", path, err)

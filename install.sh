@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "$0")"
 
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 BINARY="skynet-ssg"

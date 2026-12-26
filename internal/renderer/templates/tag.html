@@ -1,16 +1,16 @@
 {{define "content"}}
-<nav class="breadcrumb">
-  <a href="/">Home</a> &rsaquo;
-  <a href="/tags/">Tags</a> &rsaquo;
+<nav class="breadcrumb" aria-label="{{.Labels.breadcrumb}}">
+  <a href="/">{{.Labels.home}}</a> &rsaquo;
+  <a href="/tags/">{{.Labels.tags}}</a> &rsaquo;
   {{.Tag.Name}}
 </nav>
 <section class="post-list">
-    <h1>Tag: {{.Tag.Name}}</h1>
+    <h1>{{.Labels.tag}}: {{.Tag.Name}}</h1>
     <ul>
         {{range .Tag.Pages}}
         <li>
             <a href="{{.URLPath}}">{{.Title}}</a>
-            {{if eq .Layout "post"}}<time datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "January 2, 2006"}}</time>{{end}}
+            {{if eq .Layout "post"}}<time datetime="{{.Date.Format "2006-01-02"}}">{{$.FormatDate .Date}}</time>{{end}}
         </li>
         {{end}}
     </ul>

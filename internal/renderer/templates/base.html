@@ -1,7 +1,7 @@
 {{define "builtin-head"}}<head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{if .Page.Title}}{{.Page.Title}} — {{end}}{{.Site.Title}}</title>
+    <title>{{if .Page.Title}}{{.Page.Title}} — {{else if .Pager}}{{if .Pager.PrevURL}}{{.PageOf}} — {{end}}{{end}}{{.Site.Title}}</title>
     <link rel="stylesheet" href="/assets/default.css{{if .AssetVersion}}?v={{.AssetVersion}}{{end}}">
     {{with or .Page.Summary .Site.Description}}<meta name="description" content="{{.}}">
     <meta property="og:description" content="{{.}}">{{end}}
@@ -11,7 +11,7 @@
     {{if .Site.BaseURL}}<link rel="alternate" type="application/atom+xml" href="/feed.xml" title="{{.Site.Title}}">{{end}}
 </head>{{end}}
 {{define "builtin-footer"}}<footer class="site-footer">
-    <p>Built with <a href="https://github.com/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; Theme by {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
+    <p>{{.Labels.built_with}} <a href="https://github.com/ddelsizov/skynet-ssg">skynet-ssg</a>{{if ne .Site.ThemeCredit "none"}} &mdash; {{.Labels.theme_by}} {{if .Site.ThemeCredit}}{{if .Site.ThemeCreditURL}}<a href="{{.Site.ThemeCreditURL}}">{{.Site.ThemeCredit}}</a>{{else}}{{.Site.ThemeCredit}}{{end}}{{else}}<a href="https://terminalcss.xyz">Terminal CSS</a>{{end}}{{end}}</p>
 </footer>{{end -}}
 <!DOCTYPE html>
 <html lang="{{or .Site.Language "en"}}">
@@ -19,16 +19,17 @@
 {{$navStyle := or .Site.Nav.Style "top"}}
 {{if eq $navStyle "top"}}
 <body class="terminal">
+    <a class="skip-link" href="#main">{{.Labels.skip}}</a>
     <div class="container">
         <header class="site-header terminal-nav">
             <div class="logo"><a href="/">{{.Site.Title}}</a></div>
-            <nav class="terminal-menu">
+            <nav class="terminal-menu" aria-label="{{.Labels.menu}}">
                 <ul>
-                    {{range .NavItems}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}
+                    {{range .NavItems}}<li><a href="{{.URL}}"{{if $.IsCurrent .URL}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}
                 </ul>
             </nav>
         </header>
-        <main>
+        <main id="main">
             {{block "content" .}}{{end}}
         </main>
         {{template "builtin-footer" .}}
@@ -36,17 +37,18 @@
 </body>
 {{else}}
 <body class="terminal nav-{{$navStyle}}">
+    <a class="skip-link" href="#main">{{.Labels.skip}}</a>
     <div class="site-wrapper">
         <aside class="sidebar">
             <div class="logo"><a href="/">{{.Site.Title}}</a></div>
-            <nav>
+            <nav aria-label="{{.Labels.menu}}">
                 <ul>
-                    {{range .NavItems}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}
+                    {{range .NavItems}}<li><a href="{{.URL}}"{{if $.IsCurrent .URL}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}
                 </ul>
             </nav>
         </aside>
         <div class="site-content">
-            <main class="container">
+            <main id="main" class="container">
                 {{template "content" .}}
             </main>
             {{template "builtin-footer" .}}

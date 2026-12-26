@@ -2,7 +2,8 @@
 <article>
     <header>
         <h1>{{.Page.Title}}</h1>
-        <time datetime="{{.Page.Date.Format "2006-01-02"}}">{{.Page.Date.Format "January 2, 2006"}}</time>
+        <time datetime="{{.Page.Date.Format "2006-01-02"}}">{{.FormatDate .Page.Date}}</time>
+        {{if not .Page.Updated.IsZero}}<span class="post-meta">({{.Labels.updated}} <time datetime="{{.Page.Updated.Format "2006-01-02"}}">{{.FormatDate .Page.Updated}}</time>)</span>{{end}}
         {{if .Page.Tags}}
         <ul class="tags">
             {{range .Page.Tags}}<li><a href="{{tagURL .}}">{{.}}</a></li>{{end}}

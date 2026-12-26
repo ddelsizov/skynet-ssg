@@ -24,8 +24,8 @@ func sitemap(cfg *config.SiteConfig, pages []*model.Page, tags []*model.Tag) ([]
 	set := sitemapSet{URLs: []sitemapURL{{Loc: cfg.PublicURL("/")}}}
 	for _, p := range pages {
 		u := sitemapURL{Loc: cfg.PublicURL(p.URLPath)}
-		if !p.Date.IsZero() {
-			u.LastMod = p.Date.Format(time.DateOnly)
+		if d := p.LastChange(); !d.IsZero() {
+			u.LastMod = d.Format(time.DateOnly)
 		}
 		set.URLs = append(set.URLs, u)
 	}
