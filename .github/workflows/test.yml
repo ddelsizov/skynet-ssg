@@ -10,9 +10,6 @@ on:
 permissions:
   contents: read
 
-env:
-  GOTOOLCHAIN: local # test with the version of the matrix, not the one in go.mod
-
 jobs:
   test:
     name: Test (${{ matrix.name }})
@@ -26,12 +23,17 @@ jobs:
           - { name: oldest Go, os: ubuntu-latest, go: 1.26.x }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    env:
+      # "local" keeps Go from switching to the newer version in go.mod. Only for
+      # the oldest version, as it also makes setup-go ignore the toolchain line.
+      GOTOOLCHAIN: ${{ matrix.go && 'local' || 'auto' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ matrix.go }}
           go-version-file: ${{ !matrix.go && 'go.mod' || '' }}
+      - run: go version
       - run: go mod tidy -diff
       - run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - run: go vet ./...
