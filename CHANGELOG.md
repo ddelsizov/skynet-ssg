@@ -2,7 +2,7 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
-## [Unreleased]
+## [0.5.0] — 2026-12-27
 
 ### Added
 - A build that changes nothing does no work: `.ssg-published.json` (now a JSON object, version 2; version 1 lists are still read) fingerprints the source tree, and an unchanged build writes nothing and says so. A damaged or missing output, a post that became due, or a changed `--future` flag all fall back to a full build
