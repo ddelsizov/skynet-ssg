@@ -68,6 +68,8 @@ func TestServe(t *testing.T) {
 	write(t, post, undated)
 	write(t, filepath.Join(src, "site.yaml"), "base_url: https://e.com/sub\n")
 	write(t, filepath.Join(src, "assets/a.txt"), "asset")
+	write(t, filepath.Join(src, "static/.well-known/x"), "x")
+	write(t, filepath.Join(src, "static/.well-known.bak"), "bak")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	logR, logW := io.Pipe()
@@ -110,6 +112,9 @@ func TestServe(t *testing.T) {
 		"/subway/":                  {404, "Return home"},
 		"/sub/.ssg-published.json":  {404, "Return home"},
 		"/sub/%2e%2e/%2e%2e/go.mod": {404, "Return home"},
+		"/sub/.well-known/x":        {200, "x"},
+		"/sub/.well-known.bak":      {404, "Return home"},
+		"/sub/x%5c..%5c..%5cgo.mod": {404, "Return home"}, // backslashes must not walk out
 	} {
 		if status, body := get(path); status != want.status || !strings.Contains(body, want.body) {
 			t.Errorf("%s: %d, missing %q in:\n%s", path, status, want.body, body)
@@ -230,5 +235,38 @@ func TestSnapshot(t *testing.T) {
 	write(t, filepath.Join(src, "static/.htaccess"), "x")
 	if snapshot(src) == before {
 		t.Error("hidden static files must count")
+	}
+}
+
+func TestWatch(t *testing.T) {
+	src := t.TempDir()
+	write(t, filepath.Join(src, "pages/a.yaml"), "a")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	events, err := watch(ctx, src, io.Discard)
+	if err != nil {
+		t.Skipf("no watcher here: %v", err)
+	}
+	write(t, filepath.Join(src, "pages/a.yaml"), "b")
+	select {
+	case <-events:
+	case <-time.After(5 * time.Second):
+		t.Error("no event for a change")
+	}
+	// A new directory is watched, too.
+	write(t, filepath.Join(src, "pages/new/b.yaml"), "b")
+	select {
+	case <-events:
+	case <-time.After(5 * time.Second):
+		t.Error("no event for a new directory")
+	}
+	// Hidden files and output directories do not count.
+	write(t, filepath.Join(src, ".hidden"), "x")
+	write(t, filepath.Join(src, "_site/.ssg-published.json"), "[]")
+	write(t, filepath.Join(src, "_site/x.html"), "x")
+	select {
+	case <-events:
+		t.Error("an event for an ignored path")
+	case <-time.After(time.Second):
 	}
 }

@@ -128,7 +128,7 @@ func TestYAMLParser_ParseDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
+	want := time.Date(2024, 1, 15, 0, 0, 0, 0, time.Local) // no zone: local time
 	if !page.Date.Equal(want) {
 		t.Errorf("Date: got %v, want %v", page.Date, want)
 	}

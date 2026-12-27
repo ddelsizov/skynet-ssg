@@ -47,10 +47,19 @@ func newCmd() *cobra.Command {
 
 // createPage writes a Markdown file for a new post or page. Posts get the
 // current time as their date.
+//
+// The file name comes from model.TagSlug, not from the slugify of the parser:
+// a file name must be safe on every file system (no ":", "?", '"', ...),
+// while the parser derives the address from whatever name the file already
+// has. The two can therefore differ for the same title; both are stable on
+// their own.
 func createPage(dir, layout, title string, draft bool) (string, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return "", fmt.Errorf("the title is empty")
+	}
+	if strings.ContainsAny(title, `/\`) {
+		return "", fmt.Errorf("the title cannot contain / or \\")
 	}
 	path := filepath.Join(dir, model.TagSlug(title)+".md")
 	if exists(path) {

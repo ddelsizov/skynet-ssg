@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -167,10 +168,12 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 		}
 	}
 	if raw.Title == "" {
-		return nil, fmt.Errorf("%w in %s", ErrMissingTitle, path)
+		// ErrNotPage too, so that the builder can leave such a file out
+		// with a warning outside the content directories.
+		return nil, fmt.Errorf("%w: %w in %s", ErrNotPage, ErrMissingTitle, path)
 	}
 	if raw.Content == "" {
-		return nil, fmt.Errorf("parser: missing required field \"content\" in %s", path)
+		return nil, fmt.Errorf("%w: missing required field \"content\" in %s", ErrNotPage, path)
 	}
 
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
@@ -208,8 +211,8 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 	page := &model.Page{
 		FrontMatter: model.FrontMatter{
 			Title:   raw.Title,
-			Date:    raw.Date.Time,
-			Updated: raw.Updated.Time,
+			Date:    raw.Date.instant(),
+			Updated: raw.Updated.instant(),
 			Layout:  raw.Layout,
 			Tags:    raw.Tags,
 			Draft:   raw.Draft || inDir(path, "_drafts"),
@@ -222,7 +225,6 @@ func (p *YAMLParser) Parse(path string) (*model.Page, error) {
 		Content:    raw.Content,
 		SourcePath: path,
 		Slug:       slug,
-		PublishAt:  raw.Date.instant(),
 		Warnings:   warnings,
 	}
 	SetAddress(page, raw.Parent)
@@ -300,13 +302,13 @@ func cutFrontMatter(data []byte) (front, end, body []byte, ok bool) {
 	return nil, nil, nil, false
 }
 
-// AddDate adds a date field to the source file at path, which must not have one,
-// or fills in an empty one. The rest of the file stays as it is. If that cannot
-// be done safely, the file is left alone and an error says so.
-func AddDate(path string, date time.Time) error {
+// PlanDate returns the content of the file at path with a date field added,
+// or an empty one filled in. The rest of the file stays as it is. Nothing is
+// written; if the date cannot be added safely, the error says what to write.
+func PlanDate(path string, date time.Time) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("parser: read %s: %w", path, err)
+		return nil, fmt.Errorf("parser: read %s: %w", path, err)
 	}
 	var end, body []byte
 	isFile := true
@@ -322,12 +324,52 @@ func AddDate(path string, date time.Time) error {
 		ok = ok && reflect.DeepEqual(before, after)
 	}
 	if !ok {
-		return fmt.Errorf("parser: %s has no date and it could not be added; add this line yourself: date: %s", path, value)
+		return nil, fmt.Errorf("parser: %s has no date and it could not be added; add this line yourself: date: %s", path, value)
 	}
-	if err := os.WriteFile(path, slices.Concat(edited, end, body), 0644); err != nil {
-		return fmt.Errorf("parser: add date to %s: %w", path, err)
+	return slices.Concat(edited, end, body), nil
+}
+
+// AddDate adds a date field to the source file at path, which must not have one,
+// or fills in an empty one. The rest of the file stays as it is. If that cannot
+// be done safely, the file is left alone and an error says so.
+func AddDate(path string, date time.Time) error {
+	data, err := PlanDate(path, date)
+	if err != nil {
+		return err
+	}
+	if err := WriteFileAtomic(path, data); err != nil {
+		return fmt.Errorf("parser: add date to %s: %w; add this line yourself: date: %s", path, err, date.Format(time.RFC3339))
 	}
 	return nil
+}
+
+// WriteFileAtomic replaces the file at path with data by writing a temporary
+// file next to it and renaming it over, so that a crash cannot leave a torn
+// file and a symbolic link at path is replaced instead of followed. The
+// permissions of an existing file are kept.
+func WriteFileAtomic(path string, data []byte) error {
+	mode := fs.FileMode(0644)
+	if info, err := os.Stat(path); err == nil {
+		mode = info.Mode().Perm()
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name) // a no-op once the rename has happened
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // insertDate returns data with the date set, on a line of its own.

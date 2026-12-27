@@ -1,6 +1,7 @@
 package builder
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -61,7 +62,7 @@ func checkDirs(source, output string) error {
 		name, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 		return strings.ToLower(name)
 	}
-	if d := first(src, out); slices.Contains([]string{"assets", "static", "templates", "pages", "_posts"}, d) {
+	if d := first(src, out); slices.Contains([]string{"assets", "static", "templates", "pages", "_posts", "_drafts", "posts"}, d) {
 		return fmt.Errorf("builder: the output directory %s is inside %s of the source directory; choose another one, such as _site", output, d)
 	}
 	if d := first(out, src); slices.Contains([]string{"assets", "page", "pages", "posts", "tags"}, d) {
@@ -95,11 +96,15 @@ func realPath(path string) (string, error) {
 var rootFiles = []string{"CNAME", "favicon.ico", "robots.txt", ".htaccess", ".nojekyll"}
 
 // readPages parses all posts and pages in the source directory, drafts
-// included.
-func (b *SiteBuilder) readPages(opts BuildOptions, warn func(string, ...any), check func() error) (pages []*model.Page, err error) {
+// included. The walk is serial and collects the candidates in lexical order;
+// the parsing runs on all CPUs, and the results are examined in that order, so
+// warnings and errors come out exactly as a serial build would produce them.
+func (b *SiteBuilder) readPages(ctx context.Context, opts BuildOptions, warn func(string, ...any)) (pages []*model.Page, err error) {
 	skip := func(path, rel string) bool { return skipDir(path, rel, opts.OutputDir) }
-	err = walk.Files(opts.SourceDir, skip, func(path, rel string, info fs.FileInfo) error {
-		if err := check(); err != nil {
+	type candidate struct{ path, rel string }
+	var candidates []candidate
+	err = walk.Files(opts.SourceDir, skip, func(path, rel string, info fs.FileInfo, _ bool) error {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if slices.Contains(rootFiles, rel) {
@@ -126,33 +131,50 @@ func (b *SiteBuilder) readPages(opts BuildOptions, warn func(string, ...any), ch
 			warn("%s is a broken link", path)
 			return nil
 		}
-		page, err := b.parser.Parse(path)
+		candidates = append(candidates, candidate{path, rel})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	parsed := make([]*model.Page, len(candidates))
+	errs := make([]error, len(candidates))
+	if err := parallel(ctx, len(candidates), func(i int) error {
+		parsed[i], errs[i] = b.parser.Parse(candidates[i].path)
+		return nil // errors are examined in order below
+	}); err != nil {
+		return nil, err
+	}
+	for i, c := range candidates {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		page, err := parsed[i], errs[i]
 		if errors.Is(err, parser.ErrNotPage) {
 			// Other tools have files with these names too, so only the
 			// directories for content must hold nothing else.
-			top, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+			top, _, _ := strings.Cut(filepath.ToSlash(c.rel), "/")
 			inContent := top == "_posts" || top == "pages" || top == "_drafts"
 			if errors.Is(err, parser.ErrNoFrontMatter) {
 				if inContent {
-					warn("%s is ignored: %v", path, err)
+					warn("%s is ignored: %v", c.path, err)
 				}
-				return nil
+				continue
 			}
 			if !inContent {
-				warn("%s is ignored: %v", path, err)
-				return nil
+				warn("%s is ignored: %v", c.path, err)
+				continue
 			}
 		}
 		if err != nil {
-			return fmt.Errorf("builder: parse %s: %w", path, err)
+			return nil, fmt.Errorf("builder: parse %s: %w", c.path, err)
 		}
 		for _, w := range page.Warnings {
-			warn("%s: %s", path, w)
+			warn("%s: %s", c.path, w)
 		}
 		pages = append(pages, page)
-		return nil
-	})
-	return pages, err
+	}
+	return pages, nil
 }
 
 // addFiles adds the files below a directory of the source to the output, below
@@ -161,13 +183,16 @@ func addFiles(dir, to string, warn func(string, ...any), add func(rel string, f 
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	return walk.Files(dir, nil, func(path, rel string, info fs.FileInfo) error {
+	return walk.Files(dir, nil, func(path, rel string, info fs.FileInfo, link bool) error {
 		if name := filepath.Base(rel); name == ".DS_Store" || name == "Thumbs.db" {
 			return nil
 		}
 		if info == nil || !info.Mode().IsRegular() {
 			warn("%s is not published, because it is a broken link or not a file", path)
 			return nil
+		}
+		if link {
+			warn("%s is a symbolic link; its target is published", path)
 		}
 		return add(filepath.ToSlash(filepath.Join(to, rel)), output{source: path})
 	})

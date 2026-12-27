@@ -108,20 +108,21 @@ func TestAddDate(t *testing.T) {
 }
 
 func TestParse_Dates(t *testing.T) {
-	for in, want := range map[string]string{
-		"2024-01-02":                "2024-01-02T00:00:00Z",
-		"2024-01-02 09:30":          "2024-01-02T09:30:00Z",
-		"2024-01-02 09:30:15":       "2024-01-02T09:30:15Z",
-		"2024-01-02 09:30:15 +0200": "2024-01-02T09:30:15+02:00",
-		"2024-01-02T09:30:15+02:00": "2024-01-02T09:30:15+02:00",
-		"2024-01-02T09:30:15.5Z":    "2024-01-02T09:30:15Z",
-		`"2024-01-02"`:              "2024-01-02T00:00:00Z",
+	// A date without a time zone counts in the local one of the machine building.
+	for in, want := range map[string]time.Time{
+		"2024-01-02":                time.Date(2024, 1, 2, 0, 0, 0, 0, time.Local),
+		"2024-01-02 09:30":          time.Date(2024, 1, 2, 9, 30, 0, 0, time.Local),
+		"2024-01-02 09:30:15":       time.Date(2024, 1, 2, 9, 30, 15, 0, time.Local),
+		`"2024-01-02"`:              time.Date(2024, 1, 2, 0, 0, 0, 0, time.Local),
+		"2024-01-02 09:30:15 +0200": time.Date(2024, 1, 2, 9, 30, 15, 0, time.FixedZone("", 2*3600)),
+		"2024-01-02T09:30:15+02:00": time.Date(2024, 1, 2, 9, 30, 15, 0, time.FixedZone("", 2*3600)),
+		"2024-01-02T09:30:15.5Z":    time.Date(2024, 1, 2, 9, 30, 15, 500_000_000, time.UTC),
 	} {
 		page, err := parseString(t, "p.yaml", "title: T\ncontent: x\ndate: "+in+"\n")
 		if err != nil {
 			t.Errorf("%s: %v", in, err)
-		} else if got := page.Date.Format(time.RFC3339); got != want {
-			t.Errorf("%s = %s, want %s", in, got, want)
+		} else if !page.Date.Equal(want) {
+			t.Errorf("%s = %s, want %s", in, page.Date.Format(time.RFC3339), want.Format(time.RFC3339))
 		}
 	}
 	if _, err := parseString(t, "p.yaml", "title: T\ncontent: x\ndate: soon\n"); err == nil || !strings.Contains(err.Error(), `line 3: "soon" is not a date`) {
@@ -134,6 +135,25 @@ func TestParse_FileNameWithoutAddress(t *testing.T) {
 		if page, err := parseString(t, name, "title: T\ncontent: x\n"); err == nil {
 			t.Errorf("%q got the address %s", name, page.URLPath)
 		}
+	}
+}
+
+// A date without a time zone counts in the local zone of the machine building,
+// whatever that zone is.
+func TestParse_ZoneLessDateIsLocal(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("TEST", 14*3600)
+	t.Cleanup(func() { time.Local = old })
+	page, err := parseString(t, "p.yaml", "title: T\ncontent: x\ndate: 2024-01-02 09:30\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2024, 1, 2, 9, 30, 0, 0, time.Local)
+	if !page.Date.Equal(want) {
+		t.Errorf("Date = %s, want %s", page.Date.Format(time.RFC3339), want.Format(time.RFC3339))
+	}
+	if page.Updated.IsZero() == false {
+		t.Errorf("Updated = %s, want zero", page.Updated)
 	}
 }
 

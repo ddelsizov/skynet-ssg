@@ -22,6 +22,7 @@ type site struct {
 	t        *testing.T
 	src, out string
 	log      bytes.Buffer // of all builds
+	future   bool         // build with --future
 }
 
 func newSite(t *testing.T, files map[string]string) *site {
@@ -61,7 +62,7 @@ func (s *site) tryBuild() error {
 		s.t.Fatal(err)
 	}
 	return builder.NewSiteBuilder(parser.NewYAMLParser(), r).Build(context.Background(),
-		builder.BuildOptions{SourceDir: s.src, OutputDir: s.out, Config: cfg, Log: &s.log})
+		builder.BuildOptions{SourceDir: s.src, OutputDir: s.out, Config: cfg, Future: s.future, Log: &s.log})
 }
 
 func (s *site) build() {
@@ -265,12 +266,19 @@ func TestMissingDates(t *testing.T) {
 		"_posts/ok.yaml": "title: OK\ndate: 2024-01-01\nlayout: post\ncontent: x\n",
 	})
 	s.build()
-	today := time.Now().UTC().Format("2006-01-02")
 	got := s.readSource("_posts/p.yaml")
-	if !strings.HasPrefix(got, "# mine\ntitle: P\ndate: "+today+"T") || !strings.HasSuffix(got, "Z\nlayout: post\ncontent: x\n") {
+	if !strings.HasPrefix(got, "# mine\ntitle: P\ndate: ") || !strings.HasSuffix(got, "\nlayout: post\ncontent: x\n") {
 		t.Errorf("date not added cleanly:\n%s", got)
 	}
-	s.wantContains("posts/p/index.html", `datetime="`+today+`"`)
+	// The added date is the build time, in the local zone of the machine.
+	parsed, err := parser.NewYAMLParser().Parse(filepath.Join(s.src, "_posts", "p.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(parsed.Date); d < -time.Minute || d > time.Minute {
+		t.Errorf("added date %s is not the build time", parsed.Date)
+	}
+	s.wantContains("posts/p/index.html", `datetime="`+time.Now().Format("2006-01-02")+`"`)
 	if s.readSource("_posts/d.yaml") != draft || s.readSource("pages/pg.yaml") != page {
 		t.Error("drafts and pages must not be edited")
 	}
@@ -291,6 +299,61 @@ func TestMissingDates_FailedBuildEditsNothing(t *testing.T) {
 	}
 	if s.readSource("_posts/a.yaml") != post {
 		t.Error("a failed build edited a post")
+	}
+}
+
+// A post whose date cannot be planned (here: a flow-style mapping) must leave
+// every source file untouched, including the posts planned before it.
+func TestMissingDates_PlanningFailureEditsNothing(t *testing.T) {
+	const first = "title: First\nlayout: post\ncontent: x\n"
+	const flow = "{title: Second, layout: post, content: x}\n"
+	s := newSite(t, map[string]string{"_posts/a.yaml": first, "_posts/b.yaml": flow})
+	if err := s.tryBuild(); err == nil {
+		t.Fatal("want an error for the flow-style post")
+	}
+	if got := s.readSource("_posts/a.yaml"); got != first {
+		t.Errorf("a failed build edited the first post:\n%s", got)
+	}
+	if got := s.readSource("_posts/b.yaml"); got != flow {
+		t.Errorf("a failed build edited the flow-style post:\n%s", got)
+	}
+}
+
+// Outside the content directories a file with a title but no content is left
+// out with a warning, as the changelog of 0.4.0 promises; inside them it is
+// still an error.
+func TestTitleWithoutContentLeniency(t *testing.T) {
+	s := newSite(t, map[string]string{
+		"_posts/p.yaml": "title: P\nlayout: post\ndate: 2026-01-01\ncontent: x\n",
+		"README.md":     "---\ntitle: Readme\n---\n",
+		"docs/notes.md": "---\ntitle: Notes\n---\n",
+	})
+	s.build()
+	s.wantLog("README.md is ignored", "notes.md is ignored")
+	if s.exists("pages/readme") || s.exists("pages/notes") {
+		t.Error("published a file without content")
+	}
+	s.write("pages/empty.md", "---\ntitle: Empty\n---\n")
+	if err := s.tryBuild(); err == nil || !strings.Contains(err.Error(), "content") {
+		t.Errorf("want an error for a contentless page in pages/, got %v", err)
+	}
+}
+
+// A file that would be written where another file needs a directory must stop
+// the build with a clear error, instead of failing on every build forever.
+func TestPrefixCollision(t *testing.T) {
+	s := newSite(t, map[string]string{
+		"_posts/p.yaml": "title: P\nlayout: post\ndate: 2026-01-01\ncontent: x\n",
+		"static/posts":  "mine",
+	})
+	if err := s.tryBuild(); err == nil || !strings.Contains(err.Error(), "directory") {
+		t.Errorf("want a prefix collision error, got %v", err)
+	}
+	s.remove("static/posts")
+	s.write("static/pages/p", "mine")
+	s.write("pages/p.yaml", "title: Pg\ncontent: x\n")
+	if err := s.tryBuild(); err == nil || !strings.Contains(err.Error(), "directory") {
+		t.Errorf("want a prefix collision error, got %v", err)
 	}
 }
 
@@ -317,7 +380,8 @@ func TestOldStateFile(t *testing.T) {
 			}
 		}
 		s.build()
-		if got := s.readSource("_posts/p.yaml"); !strings.Contains(got, "date: 2020-01-02T03:04:05Z\n") {
+		want := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC).Local().Format(time.RFC3339)
+		if got := s.readSource("_posts/p.yaml"); !strings.Contains(got, "date: "+want+"\n") {
 			t.Errorf("stored date lost:\n%s", got)
 		}
 		if s.exists(".ssg-state.json") {
@@ -342,4 +406,121 @@ func TestPublishedListHasNoSources(t *testing.T) {
 	if got := s.read(".ssg-published.json"); strings.Contains(got, "secret-plan") || strings.Contains(got, ".yaml") {
 		t.Errorf("source names published: %s", got)
 	}
+}
+
+// A build that changes nothing does no work: no parsing, no rendering, no
+// writes — and the output keeps its modification times.
+func TestNoopBuildFastPath(t *testing.T) {
+	s := newSite(t, map[string]string{
+		"site.yaml":       "title: T\nbase_url: https://e.com\n",
+		"_posts/p.yaml":   "title: P\nlayout: post\ndate: 2026-01-01\ncontent: x\n",
+		"pages/a.yaml":    "title: A\ncontent: x\n",
+		"assets/a.txt":    "a",
+		"templates/x.css": "x",
+	})
+	s.build()
+	before := map[string]time.Time{}
+	for _, f := range []string{"index.html", "posts/p/index.html", "feed.xml", "assets/a.txt"} {
+		info, err := os.Stat(filepath.Join(s.out, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[f] = info.ModTime()
+	}
+	s.log.Reset()
+	s.build()
+	s.wantLog("nothing changed")
+	for f, mtime := range before {
+		info, err := os.Stat(filepath.Join(s.out, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !info.ModTime().Equal(mtime) {
+			t.Errorf("%s was rewritten on a no-op build", f)
+		}
+	}
+	// Rewriting a source with the same text changes nothing either.
+	s.write("_posts/p.yaml", "title: P\nlayout: post\ndate: 2026-01-01\ncontent: x\n")
+	s.log.Reset()
+	s.build()
+	s.wantLog("nothing changed")
+	// The state file names the version and the fingerprint.
+	s.wantContains(".ssg-published.json", `"version": 2`, `"inputs"`)
+}
+
+// A damaged or missing output makes the fast path fall back to a full build,
+// which repairs it.
+func TestFastPathRepairsDamage(t *testing.T) {
+	s := newSite(t, map[string]string{"_posts/p.yaml": "title: P\nlayout: post\ndate: 2026-01-01\ncontent: x\n"})
+	s.build()
+	if err := os.WriteFile(filepath.Join(s.out, "posts/p/index.html"), []byte("damaged"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(s.out, "index.html")); err != nil {
+		t.Fatal(err)
+	}
+	s.log.Reset()
+	s.build()
+	if strings.Contains(s.log.String(), "nothing changed") {
+		t.Error("a damaged output must not take the fast path")
+	}
+	s.wantContains("posts/p/index.html", "P")
+	if !s.exists("index.html") {
+		t.Error("the missing output was not written")
+	}
+}
+
+// A post that became due since the last build must not be missed by the fast
+// path, even though no source file changed.
+func TestFastPathSkippedWhenPostDue(t *testing.T) {
+	s := newSite(t, map[string]string{
+		"_posts/p.yaml": "title: P\nlayout: post\ndate: 2999-01-01\ncontent: x\n",
+	})
+	s.build()
+	if s.exists("posts/p") {
+		t.Fatal("the future post was published")
+	}
+	s.wantContains(".ssg-published.json", `"next"`)
+	// Pretend the due time has passed: the next build must do the full work.
+	state := s.read(".ssg-published.json")
+	state = strings.Replace(state, "2999-01-01T00:00:00", "2000-01-01T00:00:00", 1)
+	if err := os.WriteFile(filepath.Join(s.out, ".ssg-published.json"), []byte(state), 0644); err != nil {
+		t.Fatal(err)
+	}
+	s.log.Reset()
+	s.build()
+	if strings.Contains(s.log.String(), "nothing changed") {
+		t.Error("a post that became due must not be missed")
+	}
+	s.wantLog("left out until") // the full build ran and re-evaluated the post
+}
+
+// Changing --future between builds changes the output, so it must not take
+// the fast path.
+func TestFastPathSkippedOnFutureFlag(t *testing.T) {
+	s := newSite(t, map[string]string{
+		"_posts/p.yaml": "title: P\nlayout: post\ndate: 2999-01-01\ncontent: x\n",
+	})
+	s.build()
+	s.future = true
+	s.log.Reset()
+	s.build()
+	if !s.exists("posts/p/index.html") {
+		t.Error("the post was not published with --future")
+	}
+}
+
+// A state file of version 1 (a plain list) is still read, and upgraded.
+func TestStateVersion1StillRead(t *testing.T) {
+	s := newSite(t, map[string]string{"_posts/p.yaml": "title: P\nlayout: post\ndate: 2026-01-01\ncontent: x\n"})
+	s.build()
+	if err := os.WriteFile(filepath.Join(s.out, ".ssg-published.json"), []byte("[\n  \"posts/p/index.html\"\n]\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	s.log.Reset()
+	s.build() // must not fail, and must not take the fast path (no fingerprint)
+	if strings.Contains(s.log.String(), "nothing changed") {
+		t.Error("a version 1 state has no fingerprint for the fast path")
+	}
+	s.wantContains(".ssg-published.json", `"version": 2`)
 }
