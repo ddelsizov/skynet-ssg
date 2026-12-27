@@ -21,15 +21,20 @@ jobs:
           - { name: macOS, os: macos-latest }
           # The oldest version that go.mod allows.
           - { name: oldest Go, os: ubuntu-latest, go: 1.26.x }
+          # Dates without a time zone count in the local one, so the suite
+          # must pass in zones far from UTC in both directions.
+          - { name: TZ+14, os: ubuntu-latest, tz: Pacific/Kiritimati }
+          - { name: TZ-5, os: ubuntu-latest, tz: America/New_York }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     env:
       # "local" keeps Go from switching to the newer version in go.mod. Only for
       # the oldest version, as it also makes setup-go ignore the toolchain line.
       GOTOOLCHAIN: ${{ matrix.go && 'local' || 'auto' }}
+      TZ: ${{ matrix.tz || 'UTC' }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: ${{ matrix.go }}
           go-version-file: ${{ !matrix.go && 'go.mod' || '' }}
@@ -45,8 +50,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
-      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

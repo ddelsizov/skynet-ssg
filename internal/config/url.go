@@ -41,12 +41,21 @@ func (c *SiteConfig) SiteLinks() func(link string) string {
 	}
 }
 
-// PublicURL returns the full address of a path on the site, for search engines.
-// It is empty if base_url is not set to a public address.
-func (c *SiteConfig) PublicURL(path string) string {
+// PublicBase returns base_url without a trailing slash if it is a public
+// address, and "" otherwise. The full address of a path is PublicBase()+path.
+func (c *SiteConfig) PublicBase() string {
 	u, err := url.Parse(c.BaseURL)
 	if err != nil || u.Host == "" || u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" {
 		return ""
 	}
-	return strings.TrimRight(c.BaseURL, "/") + path
+	return strings.TrimRight(c.BaseURL, "/")
+}
+
+// PublicURL returns the full address of a path on the site, for search engines.
+// It is empty if base_url is not set to a public address.
+func (c *SiteConfig) PublicURL(path string) string {
+	if base := c.PublicBase(); base != "" {
+		return base + path
+	}
+	return ""
 }

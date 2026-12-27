@@ -21,19 +21,20 @@ type sitemapSet struct {
 
 // sitemap lists the homepage, all pages and the tag pages for search engines.
 func sitemap(cfg *config.SiteConfig, pages []*model.Page, tags []*model.Tag) ([]byte, error) {
-	set := sitemapSet{URLs: []sitemapURL{{Loc: cfg.PublicURL("/")}}}
+	base := cfg.PublicBase()
+	set := sitemapSet{URLs: []sitemapURL{{Loc: base + "/"}}}
 	for _, p := range pages {
-		u := sitemapURL{Loc: cfg.PublicURL(p.URLPath)}
+		u := sitemapURL{Loc: base + p.URLPath}
 		if d := p.LastChange(); !d.IsZero() {
 			u.LastMod = d.Format(time.DateOnly)
 		}
 		set.URLs = append(set.URLs, u)
 	}
 	if len(tags) > 0 {
-		set.URLs = append(set.URLs, sitemapURL{Loc: cfg.PublicURL("/tags/")})
+		set.URLs = append(set.URLs, sitemapURL{Loc: base + "/tags/"})
 	}
 	for _, t := range tags {
-		set.URLs = append(set.URLs, sitemapURL{Loc: cfg.PublicURL(t.URLPath)})
+		set.URLs = append(set.URLs, sitemapURL{Loc: base + t.URLPath})
 	}
 	out, err := xml.MarshalIndent(set, "", "  ")
 	if err != nil {

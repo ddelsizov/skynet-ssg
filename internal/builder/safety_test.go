@@ -109,7 +109,8 @@ func TestOutputDirectoryChecks(t *testing.T) {
 	symlink(t, src, filepath.Join(t.TempDir(), "x"))
 	link := filepath.Join(t.TempDir(), "link")
 	symlink(t, src, link)
-	for _, out := range []string{src, link, filepath.Join(src, "assets", "site"), filepath.Join(link, "pages"), filepath.Join(src, "templates", "a", "b")} {
+	for _, out := range []string{src, link, filepath.Join(src, "assets", "site"), filepath.Join(link, "pages"), filepath.Join(src, "templates", "a", "b"),
+		filepath.Join(src, "_drafts", "out"), filepath.Join(src, "posts")} {
 		s.out = out
 		if err := s.tryBuild(); err == nil || !strings.Contains(err.Error(), "output directory") {
 			t.Errorf("%s: want an error, got %v", out, err)
@@ -164,5 +165,89 @@ func TestAssetWithSameSizeIsUpdated(t *testing.T) {
 	s.build()
 	if got := s.read("assets/a"); got != big+"2" {
 		t.Errorf("asset not updated, ends in %q", got[len(got)-3:])
+	}
+}
+
+// caseInsensitive reports whether dir treats two names that differ only in
+// case as one file.
+func caseInsensitive(t *testing.T, dir string) bool {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "Aa-probe"), nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(filepath.Join(dir, "Aa-probe"))
+	_, err := os.Stat(filepath.Join(dir, "aA-probe"))
+	return err == nil
+}
+
+// Two output paths that differ only in case are one file on a case-insensitive
+// file system: the build must refuse them instead of writing both concurrently.
+func TestCaseVariantCollision(t *testing.T) {
+	s := newSite(t, map[string]string{
+		"_posts/p.yaml":     datedPost,
+		"static/Index.html": "mine",
+	})
+	if caseInsensitive(t, s.out) {
+		if err := s.tryBuild(); err == nil || !strings.Contains(err.Error(), "case-insensitive") {
+			t.Errorf("want a case collision error, got %v", err)
+		}
+		return
+	}
+	if err := s.tryBuild(); err != nil {
+		t.Fatalf("case-sensitive file system: %v", err)
+	}
+	if !s.exists("Index.html") || !s.exists("index.html") {
+		t.Error("both case variants must be published on a case-sensitive file system")
+	}
+}
+
+// A symbolic link planted at an output path must be replaced, never followed:
+// the build writes the page into the output directory, not into the target.
+func TestSymlinkAtOutputIsReplaced(t *testing.T) {
+	s := newSite(t, map[string]string{"_posts/p.yaml": datedPost})
+	s.build()
+	target := filepath.Join(t.TempDir(), "target.txt")
+	if err := os.WriteFile(target, []byte("ORIGINAL"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(s.out, "posts", "p", "index.html")
+	if err := os.Remove(dest); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, target, dest)
+	s.build()
+	if got, _ := os.ReadFile(target); string(got) != "ORIGINAL" {
+		t.Errorf("the build wrote through the symlink: %q", got)
+	}
+	info, err := os.Lstat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		t.Error("the symlink is still there")
+	}
+	if !strings.Contains(s.read("posts/p/index.html"), "SECRET") {
+		t.Error("the page was not written")
+	}
+}
+
+// A symbolic link in the way of an output directory is replaced, not followed.
+func TestSymlinkedOutputDirIsReplaced(t *testing.T) {
+	s := newSite(t, map[string]string{"_posts/p.yaml": datedPost})
+	s.build()
+	outside := t.TempDir()
+	if err := os.RemoveAll(filepath.Join(s.out, "posts")); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, outside, filepath.Join(s.out, "posts"))
+	s.build()
+	if info, err := os.Lstat(filepath.Join(s.out, "posts")); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("the symlinked directory was not replaced: %v", err)
+	}
+	if !s.exists("posts/p/index.html") {
+		t.Error("the page was not written")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("the build wrote through the symlinked directory: %v", entries)
 	}
 }

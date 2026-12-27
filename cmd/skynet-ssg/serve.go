@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
 	"github.com/spf13/cobra"
 
 	"github.com/ddelsizov/skynet-ssg/internal/builder"
@@ -71,7 +72,6 @@ func serve(ctx context.Context, sourceDir, addr string, future bool, log io.Writ
 		return fmt.Errorf("serve: %w", err)
 	}
 	p := &preview{sourceDir: sourceDir, dir: dir, future: future, log: log, changed: make(chan struct{})}
-	seen := snapshot(sourceDir)
 	p.rebuild(ctx)
 
 	srv := &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second}
@@ -79,21 +79,137 @@ func serve(ctx context.Context, sourceDir, addr string, future bool, log io.Writ
 	go func() { served <- srv.Serve(ln) }()
 	fmt.Fprintf(log, "serving http://%s%s/ (press Ctrl+C to stop)\n", ln.Addr(), (&url.URL{Path: p.prefix}).EscapedPath())
 
-	tick := time.NewTicker(pollInterval)
-	defer tick.Stop()
+	// Rebuild when a file changes. The watcher reports events; if it cannot be
+	// set up, polling the tree every pollInterval does the same job.
+	var events <-chan struct{}
+	var tickC <-chan time.Time
+	var seen uint64
+	if w, err := watch(ctx, sourceDir, log); err != nil {
+		fmt.Fprintf(log, "watching files failed (%v); polling every %s instead\n", err, pollInterval)
+		seen = snapshot(sourceDir)
+		tick := time.NewTicker(pollInterval)
+		defer tick.Stop()
+		tickC = tick.C
+	} else {
+		events = w
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return srv.Close()
 		case err := <-served:
 			return fmt.Errorf("serve: %w", err)
-		case <-tick.C:
+		case <-events:
+			p.rebuild(ctx)
+		case <-tickC:
 			if now := snapshot(sourceDir); now != seen {
 				seen = now
 				p.rebuild(ctx)
 			}
 		}
 	}
+}
+
+// watch returns a channel that receives a value whenever something below root
+// changes, after a short quiet period so that a save that writes several
+// files causes one rebuild. Directories are watched recursively, following
+// symbolic links; hidden paths (except below static/) and output directories
+// are ignored, as in snapshot.
+func watch(ctx context.Context, root string, log io.Writer) (<-chan struct{}, error) {
+	fsw, err := fsnotify.NewWatcher()
+	if err != nil {
+		return nil, err
+	}
+	relevant := func(path string) bool {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return false
+		}
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		for _, part := range parts {
+			if strings.HasPrefix(part, ".") && parts[0] != "static" {
+				return false
+			}
+		}
+		for dir := path; ; dir = filepath.Dir(dir) {
+			if builder.IsOutput(dir) {
+				return false
+			}
+			if dir == root || dir == filepath.Dir(dir) {
+				break
+			}
+		}
+		return true
+	}
+	add := func(dir string) error {
+		return walk.Dirs(dir, func(path, rel string) bool { return !relevant(path) },
+			func(path, rel string) error { return fsw.Add(path) })
+	}
+	if err := add(root); err != nil {
+		fsw.Close()
+		return nil, err
+	}
+	dirty := make(chan struct{}, 1)
+	go func() {
+		defer fsw.Close()
+		var timer *time.Timer
+		var quiet <-chan time.Time
+		pending := map[string]bool{}
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case event, ok := <-fsw.Events:
+				if !ok {
+					return
+				}
+				if !relevant(event.Name) {
+					continue
+				}
+				if event.Op&fsnotify.Create != 0 {
+					if info, err := os.Stat(event.Name); err == nil && info.IsDir() {
+						if err := add(event.Name); err != nil {
+							fmt.Fprintf(log, "watch: %v\n", err)
+						}
+					}
+				}
+				pending[event.Name] = true
+				if timer == nil {
+					timer = time.NewTimer(100 * time.Millisecond)
+				} else {
+					timer.Reset(100 * time.Millisecond)
+				}
+				quiet = timer.C
+			case <-quiet:
+				quiet = nil
+				// Re-check at fire time: a directory created a moment ago may
+				// since have become an output directory, and is then ignored.
+				for name := range pending {
+					if !relevant(name) {
+						delete(pending, name)
+					}
+				}
+				if len(pending) > 0 {
+					select {
+					case dirty <- struct{}{}:
+					default:
+					}
+				}
+				pending = map[string]bool{}
+			case err, ok := <-fsw.Errors:
+				if !ok {
+					return
+				}
+				// Events may have been lost; a rebuild reads everything fresh.
+				fmt.Fprintf(log, "watch: %v; rebuilding\n", err)
+				select {
+				case dirty <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+	return dirty, nil
 }
 
 // snapshot returns a value that changes when a file below dir is added, removed
@@ -104,7 +220,7 @@ func snapshot(dir string) uint64 {
 		static, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
 		return static != "static" && strings.HasPrefix(filepath.Base(rel), ".") || builder.IsOutput(path)
 	}
-	_ = walk.Files(dir, skip, func(path, rel string, info fs.FileInfo) error {
+	_ = walk.Files(dir, skip, func(path, rel string, info fs.FileInfo, _ bool) error {
 		if info != nil && (!strings.HasPrefix(filepath.Base(rel), ".") || strings.HasPrefix(filepath.ToSlash(rel), "static/")) {
 			fmt.Fprintf(h, "%q %d %d\n", path, info.Size(), info.ModTime().UnixNano())
 		}
@@ -178,10 +294,14 @@ func (p *preview) respond(r *http.Request) func(http.ResponseWriter) {
 		}
 		return p.notFound()
 	}
-	if strings.Contains(strings.TrimPrefix(rel, "/.well-known"), "/.") {
+	// Dotfiles are not served, except below /.well-known.
+	if rel != "/.well-known" && !strings.HasPrefix(rel, "/.well-known/") && strings.Contains(rel, "/.") {
 		return p.notFound()
 	}
 	file := filepath.Join(p.dir, filepath.FromSlash(rel))
+	if check, err := filepath.Rel(p.dir, file); err != nil || !filepath.IsLocal(check) {
+		return p.notFound() // never serve outside the build directory
+	}
 	info, err := os.Stat(file)
 	if err == nil && info.IsDir() {
 		if !strings.HasSuffix(r.URL.Path, "/") {

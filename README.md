@@ -7,7 +7,7 @@ Vibecoded with ☮️ & ♥️
 ## Features
 
 - Markdown files with YAML front matter, or YAML files with Markdown content; posts from Jekyll mostly work as they are
-- Fast builds that only write the files that changed, and change nothing if there is an error
+- Fast builds that only write the files that changed, change nothing if there is an error, and do no work at all when nothing changed
 - Terminal CSS dark theme (embedded — no external dependencies at runtime); drop a `theme.css` in your source dir to override it
 - `serve` previews the site and reloads the browser when you save
 - Tables, task lists, footnotes, heading links and highlighted code blocks
@@ -82,7 +82,7 @@ To see it in a browser while you write:
 skynet-ssg serve my-site
 ```
 
-Then open http://localhost:8080. The page reloads each time you save a file.
+Then open http://localhost:8080. The page reloads each time you save a file; changes are noticed as they happen, not by polling.
 
 Before you publish, set `base_url` in `my-site/site.yaml` to the address of your site. The scaffold sets it to `http://localhost`, which the feed would otherwise link to.
 
@@ -266,9 +266,11 @@ And a banner from a subfolder:
 ![Banner](/assets/images/banner.png)
 ```
 
+Symbolic links are followed and their targets published, with a warning — build only sites you trust, since a link in `assets/` or `static/` can point anywhere on your computer.
+
 ### Static files
 
-Files in `static/` are copied to the root of the site as they are. Use it for `CNAME`, `favicon.ico`, `robots.txt`, `.well-known/` and the like. An `.htaccess` or error page (`404.html`) in it replaces the generated one. Any other file with the address of a page is an error.
+Files in `static/` are copied to the root of the site as they are. Use it for `CNAME`, `favicon.ico`, `robots.txt`, `.well-known/` and the like. An `.htaccess`, error page (`404.html`), `feed.xml` or `sitemap.xml` in it replaces the generated one. Any other file with the address of a page is an error.
 
 ### Draft Posts
 

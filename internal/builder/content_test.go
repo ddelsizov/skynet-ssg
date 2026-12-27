@@ -191,8 +191,11 @@ func TestUpdatedAndFeedLinks(t *testing.T) {
 		"_posts/q.md": "---\ntitle: Q\nlayout: post\ndate: 2026-01-20\n---\nx\n",
 	})
 	s.build()
-	s.wantContains("feed.xml", "<published>2026-01-02T00:00:00Z</published>", "https://e.com/posts/p/#top", "&#34;https://e.com/posts/q/&#34;",
-		"https://e.com/posts/p/pic.png", "&#34;mailto:a@e.com", "  <updated>2026-02-03T00:00:00Z</updated>\n  <author>")
+	// Dates without a zone count in the local one; the feed announces the instant in UTC.
+	published := time.Date(2026, 1, 2, 0, 0, 0, 0, time.Local).UTC().Format(time.RFC3339)
+	updated := time.Date(2026, 2, 3, 0, 0, 0, 0, time.Local).UTC().Format(time.RFC3339)
+	s.wantContains("feed.xml", "<published>"+published+"</published>", "https://e.com/posts/p/#top", "&#34;https://e.com/posts/q/&#34;",
+		"https://e.com/posts/p/pic.png", "&#34;mailto:a@e.com", "  <updated>"+updated+"</updated>\n  <author>")
 	s.wantContains("sitemap.xml", "<lastmod>2026-02-03</lastmod>", "<lastmod>2026-01-20</lastmod>")
 	s.wantContains("posts/p/index.html", "January 2, 2026", "Updated", "February 3, 2026")
 	s.wantMissing("posts/q/index.html", "Updated")

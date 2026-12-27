@@ -99,11 +99,47 @@ func Check(custom map[string]string) (warnings []string) {
 	return warnings
 }
 
-// Date writes the day of t in the form of labels.
-func Date(labels map[string]string, t time.Time) string {
-	month := t.Month().String()
-	if names := strings.Split(labels["months"], ","); len(names) == 12 {
-		month = strings.TrimSpace(names[t.Month()-1])
+// Formatter writes dates in the form of a labels map. The month names and the
+// pattern are prepared once, so that formatting a date allocates little.
+type Formatter struct {
+	months []string
+	parts  []string // text around the tokens; len(parts) == len(kinds)+1
+	kinds  []string // "{day}", "{month}", "{year}", in order of appearance
+}
+
+// NewFormatter prepares a Formatter for labels.
+func NewFormatter(labels map[string]string) *Formatter {
+	f := &Formatter{months: strings.Split(labels["months"], ",")}
+	rest := labels["date"]
+	for {
+		at, tok := -1, ""
+		for _, candidate := range []string{"{day}", "{month}", "{year}"} {
+			if i := strings.Index(rest, candidate); i >= 0 && (at < 0 || i < at) {
+				at, tok = i, candidate
+			}
+		}
+		if at < 0 {
+			f.parts = append(f.parts, rest)
+			return f
+		}
+		f.parts = append(f.parts, rest[:at])
+		f.kinds = append(f.kinds, tok)
+		rest = rest[at+len(tok):]
 	}
-	return strings.NewReplacer("{day}", strconv.Itoa(t.Day()), "{month}", month, "{year}", t.Format("2006")).Replace(labels["date"])
+}
+
+// Format writes the day of t in the form of the labels.
+func (f *Formatter) Format(t time.Time) string {
+	month := t.Month().String()
+	if len(f.months) == 12 {
+		month = strings.TrimSpace(f.months[t.Month()-1])
+	}
+	values := map[string]string{"{day}": strconv.Itoa(t.Day()), "{month}": month, "{year}": t.Format("2006")}
+	var b strings.Builder
+	for i, kind := range f.kinds {
+		b.WriteString(f.parts[i])
+		b.WriteString(values[kind])
+	}
+	b.WriteString(f.parts[len(f.kinds)])
+	return b.String()
 }

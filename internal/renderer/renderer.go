@@ -55,13 +55,14 @@ type TemplateData struct {
 	Labels map[string]string // words of the built-in templates in the language of the site
 
 	urlPath string // address of this page; empty if it has none
+	dateFmt *labels.Formatter
 }
 
 // IsCurrent reports whether url is the address of this page, for menus.
 func (d TemplateData) IsCurrent(url string) bool { return url == d.urlPath }
 
 // FormatDate writes a date in the language of the site.
-func (d TemplateData) FormatDate(t time.Time) string { return labels.Date(d.Labels, t) }
+func (d TemplateData) FormatDate(t time.Time) string { return d.dateFmt.Format(t) }
 
 // PageOf says which page of the homepage list this is, such as "Page 2 of 3".
 func (d TemplateData) PageOf() string {
@@ -100,6 +101,13 @@ type HTMLRenderer struct {
 	Pages        []*model.Page
 	Tags         []*model.Tag
 	AssetVersion string
+	Labels       map[string]string
+	DateFmt      *labels.Formatter
+
+	pathPrefix string
+	siteLinks  func(string) string
+	publicBase string
+	siteIsSet  bool
 }
 
 // NewHTMLRenderer creates an HTMLRenderer with embedded templates.
@@ -237,6 +245,19 @@ func (r *HTMLRenderer) Render(page *model.Page, cfg *config.SiteConfig, navItems
 	})
 }
 
+// SetSite caches the values of cfg that every page needs, so that they are
+// computed once per build instead of once per page. The builder calls it
+// before rendering; without it the values are computed on every call.
+// It must not run concurrently with rendering.
+func (r *HTMLRenderer) SetSite(cfg *config.SiteConfig) {
+	r.Labels = cfg.Text()
+	r.DateFmt = labels.NewFormatter(r.Labels)
+	r.pathPrefix = cfg.PathPrefix()
+	r.siteLinks = cfg.SiteLinks()
+	r.publicBase = cfg.PublicBase()
+	r.siteIsSet = true
+}
+
 // execute fills in the site-wide values of data and runs the template of a
 // layout. urlPath is the address of the page, or empty if it has none.
 func (r *HTMLRenderer) execute(layout, urlPath string, data TemplateData) ([]byte, error) {
@@ -245,13 +266,22 @@ func (r *HTMLRenderer) execute(layout, urlPath string, data TemplateData) ([]byt
 		return nil, fmt.Errorf("renderer: unknown layout %q", layout)
 	}
 	data.Pages, data.Tags, data.AssetVersion = r.Pages, r.Tags, r.AssetVersion
-	data.Labels, data.urlPath = data.Site.Text(), urlPath
-	if urlPath != "" {
-		data.Canonical = data.Site.PublicURL(urlPath)
+	text, dateFmt, publicBase := r.Labels, r.DateFmt, r.publicBase
+	if !r.siteIsSet {
+		text = data.Site.Text()
+		dateFmt = labels.NewFormatter(text)
+		publicBase = data.Site.PublicBase()
+	}
+	data.Labels, data.urlPath, data.dateFmt = text, urlPath, dateFmt
+	if urlPath != "" && publicBase != "" {
+		data.Canonical = publicBase + urlPath
 	}
 	var buf bytes.Buffer
 	if err := tmpl.ExecuteTemplate(&buf, "base.html", data); err != nil {
 		return nil, fmt.Errorf("renderer: execute template %q: %w", layout+".html", err)
+	}
+	if r.siteIsSet {
+		return addPrefixWith(buf.Bytes(), r.pathPrefix, r.siteLinks), nil
 	}
 	return addPrefix(buf.Bytes(), data.Site), nil
 }
@@ -269,10 +299,13 @@ var (
 // Doing this on the finished HTML covers templates and Markdown alike. Quotes in
 // text are escaped, so only attributes match.
 func addPrefix(html []byte, site *config.SiteConfig) []byte {
-	if site.PathPrefix() == "" {
+	return addPrefixWith(html, site.PathPrefix(), site.SiteLinks())
+}
+
+func addPrefixWith(html []byte, prefix string, siteLink func(string) string) []byte {
+	if prefix == "" {
 		return html
 	}
-	siteLink := site.SiteLinks()
 	fix := func(m []byte) []byte {
 		i := bytes.IndexByte(m, '/')
 		return append(bytes.Clone(m[:i]), siteLink(string(m[i:]))...)
@@ -340,7 +373,10 @@ func (r *HTMLRenderer) RenderIndex(pages []*model.Page, cfg *config.SiteConfig, 
 // RenderTag renders the page that lists the pages of one tag, or the page that
 // lists all tags if tag is nil.
 func (r *HTMLRenderer) RenderTag(tag *model.Tag, cfg *config.SiteConfig, navItems []NavItem) ([]byte, error) {
-	text := cfg.Text()
+	text := r.Labels
+	if text == nil {
+		text = cfg.Text()
+	}
 	layout, title, urlPath := "tags", text["tags"], "/tags/"
 	if tag != nil {
 		layout, title, urlPath = "tag", text["tag"]+": "+tag.Name, tag.URLPath

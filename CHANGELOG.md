@@ -2,6 +2,32 @@
 
 All notable changes are documented here. Format: `## [version] — YYYY-MM-DD`.
 
+## [Unreleased]
+
+### Added
+- A build that changes nothing does no work: `.ssg-published.json` (now a JSON object, version 2; version 1 lists are still read) fingerprints the source tree, and an unchanged build writes nothing and says so. A damaged or missing output, a post that became due, or a changed `--future` flag all fall back to a full build
+- `serve` notices changes as they happen (fsnotify), instead of walking the whole tree every 400 ms; polling remains as a fallback
+- Benchmarks for full and no-op builds; tests for the `labels` and `walk` packages
+- CI runs the tests in time zones UTC+14 and UTC-5, and pins actions to commit SHAs
+
+### Changed
+- A date without a time zone counts in the local zone of the machine building — as the README already said — everywhere: the future filter, the sorting, the feed and the display agree on one instant. Before, the filter used local time while the feed announced the same wall clock as UTC
+- Parsing runs on all CPUs; labels and address parts are computed once per build instead of once per page
+- `static/` can replace `feed.xml` and `sitemap.xml`, like the error pages
+- Code highlighting caches its lexers
+
+### Fixed
+- A failed build could still add dates to the posts planned before the failing one; now all dates are planned before any file is written, and each write is atomic (a temporary file renamed over)
+- The output directory is refused inside `_drafts` and `posts` of the source, where it silently swallowed drafts
+- A file with a title but no content, such as a `README.md` with front matter, is left out with a warning outside `_posts`, `pages` and `_drafts`, instead of stopping the build
+- Two output paths that are one file on a case-insensitive file system (such as `Index.html` and `index.html`) stop the build with an error instead of racing each other
+- A file that would be written where another file needs a directory (such as `static/posts`) stops the build with a clear error, instead of failing every build forever
+- A symbolic link planted in the output directory is replaced, never written through; `serve` refuses paths that escape the build directory through backslashes (Windows), and no longer serves `.well-known.bak`
+- `assets/default.css` is reported as ignored, with a pointer to `theme.css`
+- Symbolic links in `assets/` and `static/` are published with a warning
+- An undated post in a read-only source directory gets an error that says which line to add
+- `new post` and `new page` refuse titles containing `/` or `\`
+
 ## [0.4.0] — 2026-12-26
 
 ### Added

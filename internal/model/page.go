@@ -8,7 +8,7 @@ import (
 // FrontMatter holds metadata fields parsed from a source YAML file.
 type FrontMatter struct {
 	Title   string    `yaml:"title"`
-	Date    time.Time `yaml:"date"`    // zero for pages without one; posts always have one after a build
+	Date    time.Time `yaml:"date"`    // zero for pages without one; posts always have one after a build; without a time zone it counts in the local one of the machine building
 	Updated time.Time `yaml:"updated"` // last change of the content, if the author gives one
 	Layout  string    `yaml:"layout"`  // "post", "page" — defaults to "page" if empty
 	Tags    []string  `yaml:"tags"`
@@ -31,10 +31,6 @@ type Page struct {
 	Slug        string        // derived from filename without extension
 	Children    []*Page       // populated by builder, sorted by title; nil for non-parent pages
 	ParentPage  *Page         // populated by builder; nil for root pages
-
-	// PublishAt is when a post is due. It is Date, except that a date without a
-	// time zone counts in the local one.
-	PublishAt time.Time
 
 	Warnings []string // problems in the source that do not stop a build
 }

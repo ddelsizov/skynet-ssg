@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"html"
+	"sync"
 	"unicode"
 
 	"github.com/alecthomas/chroma/v2"
@@ -74,6 +75,29 @@ var noStyle = styles.Register(chroma.MustNewStyle("none", chroma.StyleEntries{})
 
 var codeFormatter = chromahtml.New(chromahtml.WithClasses(true), chromahtml.PreventSurroundingPre(true))
 
+// lexerCache holds the coalesced lexer of each language, so that the registry
+// is not scanned and the lexer not wrapped again for every code block. A nil
+// entry means the language is unknown.
+var lexerCache = struct {
+	sync.Mutex
+	byLang map[string]chroma.Lexer
+}{byLang: make(map[string]chroma.Lexer)}
+
+// cachedLexer returns the coalesced lexer for language, or nil if unknown.
+func cachedLexer(language string) chroma.Lexer {
+	lexerCache.Lock()
+	defer lexerCache.Unlock()
+	if l, ok := lexerCache.byLang[language]; ok {
+		return l
+	}
+	var l chroma.Lexer
+	if lexer := lexers.Get(language); lexer != nil {
+		l = chroma.Coalesce(lexer)
+	}
+	lexerCache.byLang[language] = l
+	return l
+}
+
 // codeBlocks renders fenced code blocks, highlighted if the language is known.
 // The tags are those of plain goldmark, so that scripts that look for
 // language-* classes work, plus a class for the theme.
@@ -92,8 +116,8 @@ func renderCodeBlock(w util.BufWriter, source []byte, node ast.Node, entering bo
 	language := string(n.Language(source))
 
 	var tokens chroma.Iterator
-	if lexer := lexers.Get(language); language != "" && lexer != nil {
-		if it, err := chroma.Coalesce(lexer).Tokenise(nil, code); err == nil {
+	if l := cachedLexer(language); language != "" && l != nil {
+		if it, err := l.Tokenise(nil, code); err == nil {
 			tokens = it
 		}
 	}
